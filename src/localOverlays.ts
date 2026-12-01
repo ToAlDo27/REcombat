@@ -1,0 +1,182 @@
+import OBR, { type Item, type BoundingBox } from "@owlbear-rodeo/sdk"
+
+interface SceneView {
+  sceneKey: string
+  ready: boolean
+  actor: { id: string } | null
+  items: Item[]
+}
+
+export interface OverlayTools {
+  base(view: SceneView, token: Item, kind: string, position: Item["position"]): Item
+  getBounds(token: Item): Promise<BoundingBox>
+}
+
+export function localOverlays<View extends SceneView>(
+  marker: string,
+  build: (view: View, tools: OverlayTools) => Promise<Item[]>,
+  sdk: Pick<typeof OBR, "scene"> = OBR,
+) {
+  const owned = (item: Item) => !!item.metadata[marker]
+  const owner = crypto.randomUUID()
+  const ids = new Map<string, string>()
+  const bounds = new Map<string, { geometry: string; value: BoundingBox }>()
+  let latest: View | undefined
+  let version = 0
+  let activeScene: string | undefined
+  let running: Promise<void> | undefined
+  let destroyed = false
+  let lastError: unknown
+
+  const idFor = (key: string) => {
+    let id = ids.get(key)
+    if (!id) {
+      id = crypto.randomUUID()
+      ids.set(key, id)
+    }
+    return id
+  }
+
+  function base(
+    snapshot: View,
+    token: Item,
+    kind: string,
+    position: Item["position"],
+  ): Item {
+    return {
+      id: idFor(`${token.id}/${kind}`),
+      type: "ITEM",
+      name: `REcombat · ${kind}`,
+      createdUserId: snapshot.actor!.id,
+      lastModifiedUserId: snapshot.actor!.id,
+      lastModified: "1970-01-01T00:00:00.000Z",
+      metadata: { [marker]: { owner, version: 1 } },
+      position,
+      rotation: 0,
+      scale: { x: 1, y: 1 },
+      zIndex: kind === "turn" ? 1000 : 1001,
+      visible: token.visible,
+      locked: true,
+      layer: "ATTACHMENT",
+      attachedTo: token.id,
+      disableHit: true,
+      disableAutoZIndex: true,
+      disableAttachmentBehavior: ["ROTATION", "SCALE", "COPY"],
+    }
+  }
+
+  async function getBounds(token: Item) {
+    // The host accounts for image DPI, grid offset, rotation and non-uniform scale.
+    const geometry = JSON.stringify(token)
+    const cached = bounds.get(token.id)
+    if (cached?.geometry === geometry) return cached.value
+    const value = await sdk.scene.items.getItemBounds([token.id])
+    if (
+      ![value.width, value.height, value.center.x, value.center.y].every(Number.isFinite)
+    ) {
+      throw new Error("Некорректные границы токена")
+    }
+    bounds.set(token.id, { geometry, value })
+    return value
+  }
+
+  const isCurrent = (revision: number, snapshot: View) =>
+    !destroyed && version === revision && latest === snapshot && snapshot.ready
+
+  async function reconcile(snapshot: View, revision: number) {
+    if (!snapshot.ready || !snapshot.actor) {
+      activeScene = undefined
+      ids.clear()
+      bounds.clear()
+      return
+    }
+    if (activeScene !== snapshot.sceneKey) {
+      const old = (await sdk.scene.local.getItems()).filter(owned)
+      if (!isCurrent(revision, snapshot)) return
+      if (old.length) await sdk.scene.local.deleteItems(old.map(item => item.id))
+      if (!isCurrent(revision, snapshot)) return
+      ids.clear()
+      bounds.clear()
+      activeScene = snapshot.sceneKey
+    }
+    const desired = await build(snapshot, { base, getBounds })
+    if (!isCurrent(revision, snapshot)) return
+    const existing = (await sdk.scene.local.getItems()).filter(owned)
+    if (!isCurrent(revision, snapshot)) return
+    const next = new Map(desired.map(item => [item.id, item]))
+    const previous = new Map(existing.map(item => [item.id, item]))
+    const removed = existing.filter(item => !next.has(item.id)).map(item => item.id)
+    if (removed.length) await sdk.scene.local.deleteItems(removed)
+    if (!isCurrent(revision, snapshot)) return
+    const added = desired.filter(item => !previous.has(item.id))
+    if (added.length) await sdk.scene.local.addItems(added)
+    if (!isCurrent(revision, snapshot)) return
+    const changed = desired.filter(
+      item =>
+        previous.has(item.id) && comparable(item) !== comparable(previous.get(item.id)!),
+    )
+    if (changed.length)
+      await sdk.scene.local.updateItems(
+        changed.map(item => previous.get(item.id)!),
+        drafts => {
+          for (const draft of drafts) {
+            const replacement = next.get(draft.id)
+            if (replacement) Object.assign(draft, replacement)
+          }
+        },
+      )
+    const tokenIds = new Set(snapshot.items.map(item => item.id))
+    for (const [key, id] of ids) if (!next.has(id)) ids.delete(key)
+    for (const key of bounds.keys()) if (!tokenIds.has(key)) bounds.delete(key)
+  }
+
+  function schedule() {
+    if (running || destroyed) return
+    running = (async () => {
+      let handled = -1
+      while (!destroyed && latest && handled !== version) {
+        handled = version
+        try {
+          await reconcile(latest, handled)
+          lastError = undefined
+        } catch (error) {
+          if (String(error) !== String(lastError))
+            console.warn("REcombat: не удалось обновить подписи токенов", error)
+          lastError = error
+        }
+      }
+    })().finally(() => {
+      running = undefined
+    })
+  }
+
+  return {
+    render(snapshot: View) {
+      if (destroyed) return
+      latest = snapshot
+      version++
+      schedule()
+    },
+    async destroy() {
+      destroyed = true
+      version++
+      await running
+      if (latest?.ready) {
+        const local = await sdk.scene.local.getItems()
+        const mine = local.filter(
+          item =>
+            (item.metadata[marker] as { owner?: string } | undefined)?.owner === owner,
+        )
+        if (mine.length) await sdk.scene.local.deleteItems(mine.map(item => item.id))
+      }
+      ids.clear()
+      bounds.clear()
+    },
+  }
+}
+
+function comparable(item: Item) {
+  return JSON.stringify(item, (key, value: unknown) =>
+    key === "lastModified" || key === "lastModifiedUserId" ? undefined : value,
+  )
+}

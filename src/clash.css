@@ -1,0 +1,115 @@
+:root {
+  font:
+    14px/1.45 Roboto,
+    "Segoe UI",
+    sans-serif;
+  color: #f2eee5;
+  background: #20212a;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+.clash-register {
+  max-width: 760px;
+  margin: auto;
+  padding: 16px;
+}
+header,
+.audio-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+h1 {
+  font-size: 20px;
+  margin: 0;
+}
+header span,
+.hint,
+.audio-controls small {
+  color: #c7c3b9;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  text-align: center;
+  padding: 5px 2px;
+  border-bottom: 1px solid #454653;
+}
+th:first-child {
+  text-align: left;
+  width: 38%;
+  overflow-wrap: anywhere;
+}
+thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cbcbd1;
+}
+tbody th {
+  font-weight: 550;
+}
+.current th b {
+  color: #fff071;
+  text-shadow: 0 0 7px orange;
+}
+.current {
+  background: #393528;
+}
+input:not([type="range"]) {
+  display: block;
+  width: 100%;
+  padding: 6px 1px;
+  text-align: center;
+  border: 1px solid #5b5e69;
+  border-radius: 4px;
+  background: #282c36;
+  color: white;
+  font: inherit;
+  min-width: 0;
+}
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid #ffd478;
+  outline-offset: 1px;
+}
+input[aria-invalid="true"] {
+  border-color: #ff8e83;
+}
+[role="alert"] {
+  color: #ffb1a7;
+  overflow-wrap: anywhere;
+}
+.hint,
+small {
+  font-size: 12px;
+}
+.audio-controls {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.audio-controls input {
+  width: 85px;
+  accent-color: #e8bc69;
+}
+button {
+  border: 1px solid #716955;
+  background: #323136;
+  color: #ffe1a3;
+  border-radius: 5px;
+  padding: 7px 10px;
+  cursor: pointer;
+}

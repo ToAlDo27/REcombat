@@ -23,7 +23,7 @@ const probe = (frame: Frame) =>
     return { contexts, strikes, peak }
   })
 
-async function audioRoom(page: Page) {
+async function audioRoom(page: Page, clash = false) {
   let metadata: Metadata = {}
   const popovers: Popover[] = []
   const errors: string[] = []
@@ -92,7 +92,22 @@ async function audioRoom(page: Page) {
     )
   }
   await page.exposeBinding("__obrGetMetadata", () => metadata)
-  await page.exposeBinding("__obrGetItems", () => [])
+  await page.exposeBinding("__obrGetItems", () =>
+    clash
+      ? ["one", "two"].map((id, index) => ({
+          id,
+          name: id,
+          type: "IMAGE",
+          layer: "CHARACTER",
+          visible: true,
+          position: { x: index * 150, y: 0 },
+          metadata: {
+            "com.battle-system.clash/clash": true,
+            "com.battle-system.clash/clash_initiative": 2 - index,
+          },
+        }))
+      : [],
+  )
   await page.exposeBinding("__obrSetMetadata", async (_, patch: Metadata) => {
     metadata = { ...metadata, ...patch }
     await notifyMetadata()
@@ -146,6 +161,14 @@ async function audioRoom(page: Page) {
     },
   )
   await page.goto("/tests/browser/audio-host.html")
+  if (clash) {
+    await Promise.all([
+      page
+        .frame({ name: "background" })!
+        .goto("/clash-background.html?client=host&role=GM"),
+      page.frame({ name: "action" })!.goto("/clash.html?client=host&role=GM"),
+    ])
+  }
   return { popovers, errors }
 }
 
@@ -214,5 +237,32 @@ test("direct audio iframe activation emits real samples and survives closing the
   await page.waitForTimeout(250)
   expect((await probe(audio)).strikes).toBe(3)
   expect((await probe(audio)).peak).toBe(0)
+  expect(room.errors).toEqual([])
+})
+
+test("Clash Next produces audible sword samples with its register closed", async ({
+  page,
+}) => {
+  const room = await audioRoom(page, true)
+  const action = page.frame({ name: "action" })!
+  const background = page.frame({ name: "background" })!
+  await expect(action.getByLabel("КЗ one", { exact: true })).toBeVisible()
+  await action.getByRole("button", { name: /Включить звук/ }).click()
+  await expect.poll(() => page.frame({ name: "audio" }) !== null).toBe(true)
+  const player = page.frame({ name: "audio" })!
+  await player.getByRole("button", { name: "Разрешить и проверить звук" }).click()
+  await expect.poll(async () => (await probe(player)).peak).toBeGreaterThan(0.005)
+  await page.locator('iframe[name="action"]').evaluate(el => el.remove())
+  await page.waitForTimeout(600)
+  await player.evaluate(() => (window as AudioProbe).__audioProbe.reset())
+  const before = (await probe(player)).strikes
+  await background.evaluate(() => {
+    const data = { "com.battle-system.clash/setting_turncounter": 1 }
+    const mock = (window as AudioProbe).__obrMock!
+    mock.receiveMetadata(data)
+    mock.receiveMetadata(data)
+  })
+  await expect.poll(async () => (await probe(player)).peak).toBeGreaterThan(0.005)
+  expect((await probe(player)).strikes).toBe(before + 1)
   expect(room.errors).toEqual([])
 })

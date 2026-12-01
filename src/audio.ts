@@ -1,11 +1,16 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { PREFIX } from "./types"
 
-export const AUDIO_CHANNEL = `${PREFIX}/audio`
-export const AUDIO_STATUS = `${PREFIX}/audio-status`
-export const AUDIO_KEY = `${PREFIX}/audio-preferences`
-export const AUDIO_POPOVER = `${PREFIX}/audio-player`
-export const AUDIO_TURN = `${PREFIX}/audio-turn`
+const clashAudio =
+  typeof location !== "undefined" &&
+  (/\/clash(?:-background)?\.html$/.test(location.pathname) ||
+    new URLSearchParams(location.search).get("source") === "clash")
+const scope = clashAudio ? PREFIX + "/clash" : PREFIX
+export const AUDIO_CHANNEL = `${scope}/audio`
+export const AUDIO_STATUS = `${scope}/audio-status`
+export const AUDIO_KEY = `${scope}/audio-preferences`
+export const AUDIO_POPOVER = `${scope}/audio-player`
+export const AUDIO_TURN = `${scope}/audio-turn`
 export interface AudioPreferences {
   enabled: boolean
   volume: number
@@ -91,7 +96,8 @@ export async function expandAudioPlayer() {
 export async function openAudioPlayer() {
   await OBR.popover.open({
     id: AUDIO_POPOVER,
-    url: new URL("audio.html", document.baseURI).href,
+    url: new URL(clashAudio ? "audio.html?source=clash" : "audio.html", document.baseURI)
+      .href,
     width: 320,
     height: 240,
     anchorReference: "POSITION",

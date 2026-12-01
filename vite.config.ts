@@ -29,6 +29,27 @@ export default defineConfig(({ mode }) => {
             fileName: "manifest.json",
             source: JSON.stringify(manifest, null, 2) + "\n",
           })
+          this.emitFile({
+            type: "asset",
+            fileName: "clash/manifest.json",
+            source: JSON.stringify(
+              {
+                ...manifest,
+                name: "Регистр CLASH · REcombat",
+                description:
+                  "Общий ввод инициативы, ХП и КЗ, показатели на карте и звук ходов для Clash! от Battle-System.",
+                background_url: base + "clash-background.html",
+                action: {
+                  ...manifest.action,
+                  title: "Регистр CLASH",
+                  popover: base + "clash.html",
+                  height: 480,
+                },
+              },
+              null,
+              2,
+            ),
+          })
         },
       },
     ],
@@ -39,6 +60,8 @@ export default defineConfig(({ mode }) => {
           background: "background.html",
           audio: "audio.html",
           token: "token.html",
+          clash: "clash.html",
+          clashBackground: "clash-background.html",
         },
       },
     },
