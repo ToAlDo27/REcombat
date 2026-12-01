@@ -3,19 +3,22 @@ import OBR, { type Item, type Metadata, type Player } from "@owlbear-rodeo/sdk"
 // Interoperability with the published Clash! 3.00 item/scene/room data.
 const prefix = "com.battle-system.clash/"
 export const onList = prefix + "clash"
-export const fields = ["initiative", "hp", "maxHp", "ac"] as const
+export const MAX_HP = 1_000_000
+export const fields = ["initiative", "hp", "maxHp", "ac", "tempHp"] as const
 export type Field = (typeof fields)[number]
 export const keys = {
   initiative: prefix + "clash_initiative",
   hp: prefix + "clash_currentHP",
   maxHp: prefix + "clash_maxHP",
   ac: prefix + "clash_armorClass",
+  tempHp: prefix + "clash_tempHP",
 }
 export const titles = {
   initiative: "Инициатива",
   hp: "ХП",
   maxHp: "Максимум ХП",
   ac: "КЗ",
+  tempHp: "Временные ХП",
 }
 export interface Row {
   item: Item
@@ -53,6 +56,13 @@ const numeric = (v: unknown) =>
     ? Number(v)
     : null
 
+// Older Clash tokens may omit the temporary pool or save an empty input.
+function temporaryHp(value: unknown) {
+  return value == null || (typeof value === "string" && !value.trim())
+    ? 0
+    : numeric(value)
+}
+
 function project(
   items: Item[],
   scene: Metadata,
@@ -76,6 +86,7 @@ function project(
           hp: numeric(data[keys.hp]),
           maxHp: numeric(data[keys.maxHp]),
           ac: numeric(data[keys.ac]),
+          tempHp: temporaryHp(data[keys.tempHp]),
         },
         hiddenStats:
           actor.role === "PLAYER" &&
@@ -200,27 +211,30 @@ export function watchClash(publish: (view: ClashView) => void) {
 
 export interface Edit {
   id: string
-  field: Field
+  field: Field | "damage"
   value: number
 }
-export function parseInput(field: Field, raw: string) {
+export function parseInput(field: Edit["field"], raw: string) {
   const n = Number(raw.trim())
   if (
     !raw.trim() ||
     !Number.isSafeInteger(n) ||
-    Math.abs(n) > 1_000_000 ||
+    Math.abs(n) > (field === "damage" ? 2 * MAX_HP : MAX_HP) ||
     (field === "ac" && (n < 0 || n > 40)) ||
-    (field === "hp" && n < 0) ||
+    ((field === "hp" || field === "tempHp") && n < 0) ||
+    (field === "damage" && n < 1) ||
     (field === "maxHp" && n < 1)
   )
     throw new Error(
-      field === "ac"
-        ? "Введите целое КЗ от 0 до 40."
-        : "Проверьте значение поля «" + titles[field] + "».",
+      field === "damage"
+        ? "Введите целый урон от 1 до 2 000 000."
+        : field === "ac"
+          ? "Введите целое КЗ от 0 до 40."
+          : "Проверьте значение поля «" + titles[field] + "».",
     )
   return n
 }
-export async function saveEdits(edits: Edit[], view: ClashView) {
+export async function saveEdits(edits: Edit[], view: ClashView, requestId: string) {
   for (const edit of edits) {
     const row = view.rows.find(r => r.item.id === edit.id)
     if (!view.ready || !row || (row.hiddenStats && edit.field !== "initiative"))
@@ -236,7 +250,31 @@ export async function saveEdits(edits: Edit[], view: ClashView) {
         (!token.visible && view.actor?.role !== "GM")
       )
         throw new Error("Токен вышел из боя.")
-      token.metadata[keys[edit.field]] = String(edit.value)
+      if (edit.field === "damage") {
+        // Keep the receipt with the two pools so that a duplicate delivery cannot hit twice.
+        const receiptKey = "com.toaldo27.recombat/clash-damage-receipts"
+        const stored = token.metadata[receiptKey]
+        const recent: string[] = Array.isArray(stored)
+          ? stored.filter((s): s is string => typeof s === "string")
+          : []
+        if (recent.includes(requestId)) continue
+        const hp = numeric(token.metadata[keys.hp])
+        const temp = temporaryHp(token.metadata[keys.tempHp])
+        if (
+          hp === null ||
+          temp === null ||
+          !Number.isSafeInteger(hp) ||
+          !Number.isSafeInteger(temp) ||
+          temp < 0
+        )
+          throw new Error("Проверьте ХП токена «" + token.name + "».")
+        const absorbed = Math.min(temp, edit.value)
+        token.metadata[keys.tempHp] = String(temp - absorbed)
+        token.metadata[keys.hp] = String(Math.max(0, hp - (edit.value - absorbed)))
+        token.metadata[receiptKey] = [...recent.slice(-31), requestId]
+      } else {
+        token.metadata[keys[edit.field]] = String(edit.value)
+      }
     }
   })
 }

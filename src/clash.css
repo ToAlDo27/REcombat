@@ -69,7 +69,7 @@ tbody th {
 .current {
   background: #393528;
 }
-input:not([type="range"]) {
+input:not([type="range"]):not([type="checkbox"]) {
   display: block;
   width: 100%;
   padding: 6px 1px;
@@ -112,4 +112,25 @@ button {
   border-radius: 5px;
   padding: 7px 10px;
   cursor: pointer;
+}
+.damage-target {
+  vertical-align: middle;
+  accent-color: #e8bc69;
+  margin: 0 4px 0 0;
+}
+.damage-panel {
+  margin-top: 12px;
+}
+.damage-actions {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.damage-panel label {
+  width: 75px;
+}
+.damage-panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }

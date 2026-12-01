@@ -100,3 +100,58 @@ test("Clash registers share edits, range paste and token badges with the panel c
   expect(await badge(map, "turn-mark")).toBeUndefined()
   expect(scene.errors).toEqual([])
 })
+
+test("damage spends each target's temporary HP before base HP, including concurrent hits", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [token("one", "Рыцарь", 18), token("two", "Маг", 10)]
+  const gm = await scene.page(context, "Ведущий", "GM", "/clash.html")
+  const player = await scene.page(context, "Игрок", "PLAYER", "/clash.html")
+  const map = await scene.page(context, "Ведущий", "GM", "/clash-background.html")
+  const cell = (label: string) => player.getByLabel(label, { exact: true })
+  const mark = (page: Page, name: string) =>
+    page.getByRole("checkbox", { name: "Отметить " + name + " для урона" })
+  const select = async (ids: string[]) =>
+    player.evaluate(ids => {
+      const mock = (window as MockWindow).__obrMock
+      mock.selection = ids
+    }, ids)
+  await expect(cell("Временные ХП Рыцарь")).toHaveValue("0")
+  await edit(gm, "Временные ХП Рыцарь", "1000000")
+  await expect(cell("Временные ХП Рыцарь")).toHaveValue("1000000")
+  await edit(gm, "Временные ХП Рыцарь", "7")
+  await expect
+    .poll(async () => ((await badge(map, "hp-value")) as Text)?.text.plainText)
+    .toBe("10/20 +7")
+  await expect.poll(() => badge(map, "temp-hp-fill")).toBeTruthy()
+  await mark(gm, "Рыцарь").check()
+  await mark(gm, "Маг").check()
+  await gm.getByLabel("Урон", { exact: true }).fill("3")
+  await gm.getByRole("button", { name: "По отметкам (2)" }).click()
+  await expect(cell("Временные ХП Рыцарь")).toHaveValue("4")
+  await expect(cell("ХП Рыцарь")).toHaveValue("10")
+  await expect(cell("ХП Маг")).toHaveValue("7")
+  await mark(gm, "Маг").uncheck()
+  await select(["one", "foreign"])
+  await cell("Урон").fill("3")
+  await player.getByRole("button", { name: "По выделению на карте" }).click()
+  await expect(player.getByRole("alert")).toContainText("только участников CLASH")
+  await select(["one"])
+  await gm.getByLabel("Урон", { exact: true }).fill("5")
+  await Promise.all([
+    player.getByRole("button", { name: "По выделению на карте" }).click(),
+    gm.getByRole("button", { name: "По отметкам (1)" }).click(),
+  ])
+  await expect(cell("ХП Рыцарь")).toHaveValue("6")
+  await expect(cell("Временные ХП Рыцарь")).toHaveValue("0")
+  await expect.poll(() => badge(map, "temp-hp-fill")).toBeUndefined()
+  await cell("Урон").fill("50")
+  await player.getByRole("button", { name: "По выделению на карте" }).click()
+  await expect(cell("ХП Рыцарь")).toHaveValue("0")
+  await expect(cell("ХП Маг")).toHaveValue("7")
+  await expect(cell("Максимум ХП Рыцарь")).toHaveValue("20")
+  await player.reload()
+  await expect(cell("ХП Рыцарь")).toHaveValue("0")
+  expect(scene.errors).toEqual([])
+})

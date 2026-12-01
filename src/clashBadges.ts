@@ -143,7 +143,22 @@ async function badges(view: ClashView, tools: OverlayTools) {
             0,
             1002,
           )
-        const health = (values.hp ?? "—") + "/" + (values.maxHp ?? "—")
+        const temp = values.tempHp ?? 0
+        if (temp > 0 && values.maxHp !== null && values.maxHp > 0) {
+          // A separate strip inside the bar stays visible even when base HP is full.
+          path(
+            "temp-hp-fill",
+            x,
+            y,
+            rect(-48, -7, 96 * Math.min(1, temp / values.maxHp), 4),
+            "#58c9ff",
+            "#58c9ff",
+            0,
+            1003,
+          )
+        }
+        const health =
+          (values.hp ?? "—") + "/" + (values.maxHp ?? "—") + (temp > 0 ? " +" + temp : "")
         text("hp-value", health, x, y, 96, 16, Math.min(13, 145 / health.length))
         const sx = x + 66 * scale
         path("shield", sx, y, shield, "#607180", "#e0e6ea", 1.6, 1003)

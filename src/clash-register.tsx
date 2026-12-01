@@ -13,6 +13,7 @@ import {
   type Edit,
 } from "./clashScene"
 import { submitEdits } from "./clashEdits"
+import { ClashDamage } from "./ClashDamage"
 import "./clash.css"
 
 function Cell({
@@ -94,11 +95,17 @@ function Register() {
   const latest = useRef(view)
   const [error, setError] = useState("")
   const [pending, setPending] = useState(0)
+  const [marks, setMarks] = useState<string[]>([])
   useEffect(
     () =>
       OBR.isAvailable
         ? watchClash(next => {
             latest.current = next
+            setMarks(current =>
+              current.filter(id =>
+                next.rows.some(r => r.item.id === id && !r.hiddenStats),
+              ),
+            )
             setView(next)
           })
         : undefined,
@@ -166,6 +173,7 @@ function Register() {
                 <th>ХП</th>
                 <th>Макс.</th>
                 <th>КЗ</th>
+                <th title="Временные ХП">Врем.</th>
               </tr>
             </thead>
             <tbody>
@@ -175,6 +183,22 @@ function Register() {
                   className={row.item.id === view.activeId ? "current" : ""}
                 >
                   <th scope="row">
+                    {!row.hiddenStats && (
+                      <input
+                        type="checkbox"
+                        className="damage-target"
+                        aria-label={"Отметить " + row.name + " для урона"}
+                        checked={marks.includes(row.item.id)}
+                        onChange={event => {
+                          const checked = event.target.checked
+                          setMarks(prev =>
+                            checked
+                              ? [...prev, row.item.id]
+                              : prev.filter(id => id !== row.item.id),
+                          )
+                        }}
+                      />
+                    )}
                     {row.item.id === view.activeId && <b aria-label="Текущий ход">!</b>}{" "}
                     {row.name}
                   </th>
@@ -196,6 +220,7 @@ function Register() {
               ))}
             </tbody>
           </table>
+          <ClashDamage key={view.sceneKey} view={view} marked={marks} />
           <p className="hint">
             Enter — вниз, Tab — вправо. Можно вставить столбец или блок из таблицы.
           </p>

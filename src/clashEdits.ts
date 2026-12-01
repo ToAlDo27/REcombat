@@ -89,7 +89,10 @@ export function listenForEdits(current: () => ClashView) {
             throw new Error("Пустая правка.")
           for (const edit of data.edits) {
             const row = view.rows.find(r => r.item.id === edit.id)
-            if (!fields.includes(edit.field) || typeof edit.value !== "number")
+            if (
+              (edit.field !== "damage" && !fields.includes(edit.field)) ||
+              typeof edit.value !== "number"
+            )
               throw new Error("Некорректное поле.")
             parseInput(edit.field, String(edit.value))
             if (!row) throw new Error("Токен вышел из боя.")
@@ -109,7 +112,9 @@ export function listenForEdits(current: () => ClashView) {
                 throw new Error("Строка недоступна.")
             }
           }
-          await saveEdits(data.edits, view)
+          if (typeof data.id !== "string" || !data.id || data.id.length > 64)
+            throw new Error("Некорректный идентификатор записи.")
+          await saveEdits(data.edits, view, data.id)
         } catch (cause) {
           error =
             cause instanceof Error ? cause.message : "Не удалось сохранить значения."
