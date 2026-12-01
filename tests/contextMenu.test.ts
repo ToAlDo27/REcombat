@@ -64,7 +64,7 @@ function fixture() {
     getSnapshot: () => snapshot,
     addTokens: vi.fn<[Item[]], Promise<void>>(async () => undefined),
   }
-  const open = vi.fn<[string, ("data" | "lss")?], Promise<void>>(async () => undefined)
+  const open = vi.fn<[string, "data"?], Promise<void>>(async () => undefined)
   const start = () => startTokenContextMenus(store, sdk as never, open)
   const click = async (id: string, items: Item[] = snapshot.items) => {
     const context: ContextMenuContext = {
@@ -88,7 +88,7 @@ describe("token context menus", () => {
   it("shows single-token actions and batch addition only for character/mount images", () => {
     const host = fixture()
     host.start()
-    expect(host.menus.size).toBe(3)
+    expect(host.menus.size).toBe(2)
     for (const menu of host.menus.values()) {
       const filter = menu.icons[0].filter!
       expect(filter.min).toBe(1)
@@ -161,14 +161,13 @@ describe("token context menus", () => {
     )
   })
 
-  it("opens token data and LSS binding/viewing without adding a combatant", async () => {
+  it("opens token data without adding a combatant", async () => {
     const host = fixture()
     host.start()
     await host.click(TOKEN_MENU_IDS.data, [host.snapshot.items[0]])
-    await host.click(TOKEN_MENU_IDS.lss, [host.snapshot.items[1]])
+    expect(host.menus.has("com.toaldo27.recombat/token-lss")).toBe(false)
     expect(host.open.mock.calls).toEqual([
       ["hero", "data"],
-      ["mount", "lss"],
     ])
     expect(host.store.addTokens).not.toHaveBeenCalled()
   })
@@ -213,7 +212,7 @@ describe("token context menus", () => {
     await host.click(TOKEN_MENU_IDS.add)
     expect(host.sdk.notification.show).toHaveBeenLastCalledWith("Нет прав", "ERROR")
     host.open.mockRejectedValueOnce(new Error("Окно недоступно"))
-    await host.click(TOKEN_MENU_IDS.lss)
+    await host.click(TOKEN_MENU_IDS.data)
     expect(host.sdk.notification.show).toHaveBeenLastCalledWith(
       "Окно недоступно",
       "ERROR",
@@ -246,7 +245,7 @@ describe("token context menus", () => {
     const stop = host.start()
     stop()
     release.forEach(resolve => resolve())
-    await vi.waitFor(() => expect(host.sdk.contextMenu.remove).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() => expect(host.sdk.contextMenu.remove).toHaveBeenCalledTimes(2))
   })
 
   it("reports registration errors without leaving unhandled rejections", async () => {
@@ -265,14 +264,14 @@ describe("token modal address", () => {
     base.href = "https://toaldo27.github.io/REcombat/"
     document.head.append(base)
     try {
-      await openTokenWindow("hero ?/#", "lss")
+      await openTokenWindow("hero ?/#", "data")
       const modal = openModal.mock.calls.at(-1)![0]
       const url = new URL(modal.url)
       expect(url.origin + url.pathname).toBe(
         "https://toaldo27.github.io/REcombat/token.html",
       )
       expect(url.searchParams.get("token")).toBe("hero ?/#")
-      expect(url.searchParams.get("tab")).toBe("lss")
+      expect(url.searchParams.get("tab")).toBe("data")
       expect(modal).toMatchObject({ id: TOKEN_WINDOW_ID, width: 560, height: 820 })
       await openTokenWindow("hero")
       expect(new URL(openModal.mock.calls.at(-1)![0].url).searchParams.get("tab")).toBe(

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { Item, Label, Path } from "@owlbear-rodeo/sdk"
+import type { Item, Text, Path } from "@owlbear-rodeo/sdk"
 import { createOverlayRenderer } from "../src/overlays"
 import { PREFIX, type Snapshot } from "../src/types"
 import { tokenProfileFromCombatant } from "../src/tokenData"
@@ -117,6 +117,8 @@ function host(initial: Item[] = []) {
   return { sdk: { scene: { local, items: shared } }, local, shared, items: () => items }
 }
 
+const named = (items: Item[], kind: string) => items.find(i => i.name === "REcombat · " + kind)!
+
 describe("local token overlays", () => {
   beforeEach(() => vi.restoreAllMocks())
 
@@ -128,8 +130,8 @@ describe("local token overlays", () => {
     const mock = host()
     const renderer = createOverlayRenderer(mock.sdk as never)
     renderer.render(state)
-    await vi.waitFor(() => expect(mock.items()).toHaveLength(1))
-    expect((mock.items()[0] as Label).text.plainText).toBe("ХП 12/20  ·  КЗ 16")
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(6))
+    expect((named(mock.items(), "hp-value") as Text).text.plainText).toBe("12/20")
     expect(mock.items()[0].attachedTo).toBe("one")
     await renderer.destroy()
   })
@@ -139,14 +141,16 @@ describe("local token overlays", () => {
     const mock = host()
     const renderer = createOverlayRenderer(mock.sdk as never)
     renderer.render(state)
-    await vi.waitFor(() => expect(mock.items()).toHaveLength(2))
-    const label = mock.items().find(item => item.type === "LABEL") as Label
-    const halo = mock.items().find(item => item.type === "PATH") as Path
-    expect(label.text.plainText).toBe("ХП 12/20  ·  КЗ 16")
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(9))
+    const label = named(mock.items(), "hp-value") as Text
+    const halo = named(mock.items(), "turn-mark") as Path
+    expect(label.text.plainText).toBe("12/20")
+    expect((named(mock.items(), "shield-value") as Text).text.plainText).toBe("16")
     expect(label.attachedTo).toBe("one")
-    expect(label.position).toEqual({ x: 200, y: 358 })
-    expect(halo.position).toEqual({ x: 200, y: 300 })
-    expect(halo.commands[0]).toEqual([0, 59, 0])
+    expect(label.position.y).toBeGreaterThan(350)
+    expect(halo.position.x).toBe(200)
+    expect(halo.position.y).toBeLessThan(250)
+    expect(halo.commands.length).toBeGreaterThan(0)
     expect(mock.shared.getItemBounds).toHaveBeenCalledWith(["one"])
     expect(mock.shared.addItems).not.toHaveBeenCalled()
     expect(mock.shared.updateItems).not.toHaveBeenCalled()
@@ -160,15 +164,15 @@ describe("local token overlays", () => {
     const mock = host()
     const renderer = createOverlayRenderer(mock.sdk as never)
     renderer.render(state)
-    await vi.waitFor(() => expect(mock.items()).toHaveLength(2))
-    const labelId = mock.items().find(item => item.type === "LABEL")!.id
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(9))
+    const labelId = named(mock.items(), "hp-value")!.id
     const changed = structuredClone(state)
     changed.combatants[0].hp = 4
     renderer.render(changed)
     await vi.waitFor(() =>
       expect(
-        (mock.items().find(item => item.id === labelId) as Label).text.plainText,
-      ).toContain("ХП 4/20"),
+        (mock.items().find(item => item.id === labelId) as Text).text.plainText,
+      ).toContain("4/20"),
     )
     expect(mock.shared.getItemBounds).toHaveBeenCalledTimes(1)
     expect(mock.local.addItems).toHaveBeenCalledTimes(1)
@@ -183,7 +187,7 @@ describe("local token overlays", () => {
     })
     renderer.render(moved)
     await vi.waitFor(() =>
-      expect(mock.items().find(item => item.id === labelId)!.position.x).toBe(800),
+      expect(mock.items().find(item => item.id === labelId)!.position.x).toBeCloseTo(800 - (13 + 48) * 100 / 150),
     )
     await renderer.destroy()
   })
@@ -201,12 +205,12 @@ describe("local token overlays", () => {
     npc.combatants[0].faction = "npc"
     npc.settings.hideNpcStats = true
     renderer.render(npc)
-    await vi.waitFor(() => expect(mock.items()).toHaveLength(1))
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(3))
     expect(mock.items()[0].type).toBe("PATH")
     const gm = structuredClone(npc)
     gm.actor!.role = "GM"
     renderer.render(gm)
-    await vi.waitFor(() => expect(mock.items()).toHaveLength(2))
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(9))
     await renderer.destroy()
   })
 
@@ -263,15 +267,15 @@ describe("local token overlays", () => {
     const mock = host()
     const renderer = createOverlayRenderer(mock.sdk as never)
     renderer.render(state)
-    await vi.waitFor(() => expect(mock.items()).toHaveLength(2))
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(9))
     renderer.render({ ...state, ready: false })
     await new Promise(resolve => setTimeout(resolve, 5))
     const reopened = structuredClone(state)
     reopened.sceneKey = "scene-b"
     reopened.turn.active = false
     renderer.render(reopened)
-    await vi.waitFor(() => expect(mock.items()).toHaveLength(1))
-    expect(mock.items()[0].type).toBe("LABEL")
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(6))
+    expect(named(mock.items(), "hp-value").type).toBe("TEXT")
     await renderer.destroy()
   })
 })

@@ -1,7 +1,7 @@
 {
   "name": "REcombat",
-  "description": "Token context menu, shared initiative, HP/AC cards, LSS sheets, Vortex rooms and sword audio for Owlbear Rodeo.",
-  "version": "1.5.0",
+  "description": "Инициатива, урон, здоровье и класс защиты на токенах Owlbear Rodeo.",
+  "version": "0.5.1",
   "manifest_version": 1,
   "icon": "/icon.svg",
   "author": "ToAlDo27",

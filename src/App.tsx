@@ -1,13 +1,12 @@
+import { DamageForm } from "./DamageForm"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import OBR from "@owlbear-rodeo/sdk"
 import { store } from "./store"
 import { canControl, canEdit, orderedCombatants } from "./model"
 import { AudioControls } from "./AudioControls"
 import TokenEditor from "./TokenEditor"
-import { LssGuide, LssPanel } from "./LssPanel"
 import { readTokenProfile } from "./tokenData"
 import pkg from "../package.json"
-import { ReleaseNotes } from "./ReleaseNotes"
 import type { Combatant, Settings, Snapshot } from "./types"
 import { SOURCE_URL } from "./types"
 
@@ -36,36 +35,6 @@ function Landing() {
         </div>
         <span className="tag">{pkg.version}</span>
       </header>
-      <div className="hero-mark" aria-hidden="true">
-        ⚔
-      </div>
-      <p className="eyebrow">ОТ ПЕРВОГО БРОСКА ДО ПОБЕДЫ</p>
-      <h1>
-        Бой под
-        <br />
-        <em>контролем.</em>
-      </h1>
-      <p className="lead">
-        Общая инициатива, ХП и КЗ на токенах. Каждый видит текущий ход, а удар меча
-        объявляет следующий.
-      </p>
-      <div className="features">
-        <div>
-          <b>01</b>
-          <strong>Бросайте вместе</strong>
-          <p>Общий список участников и настройки инициативы.</p>
-        </div>
-        <div>
-          <b>02</b>
-          <strong>Следите за полем</strong>
-          <p>Показатели и подсветка прямо на токенах.</p>
-        </div>
-        <div>
-          <b>03</b>
-          <strong>Возвращайтесь в бой</strong>
-          <p>Список, раунд и текущий ход сохраняются в сцене.</p>
-        </div>
-      </div>
       <section className="install">
         <h2>Добавить в Owlbear Rodeo</h2>
         <p>
@@ -90,7 +59,6 @@ function Landing() {
           у себя.
         </small>
       </section>
-      <ReleaseNotes />
       <Source />
     </main>
   )
@@ -159,11 +127,13 @@ function CombatantCard({
   snapshot,
   perform,
   editToken,
-  openSheet,
+  marked,
+  toggleMark,
 }: {
   c: Combatant
+  marked: boolean
+  toggleMark: () => void
   editToken: (id: string) => void
-  openSheet: (id: string) => void
   snapshot: Snapshot
   perform: (task: Promise<unknown>) => void
 }) {
@@ -173,7 +143,7 @@ function CombatantCard({
   const active = snapshot.turn.active && snapshot.turn.combatantId === c.id
   const [confirmRemove, setConfirmRemove] = useState(false)
   const patch = (
-    field: "name" | "bonus" | "initiative" | "hp" | "maxHp" | "ac",
+    field: "name" | "bonus" | "initiative" | "hp" | "maxHp" | "tempHp" | "ac",
     value: string,
   ) => {
     if (field === "name") {
@@ -199,12 +169,15 @@ function CombatantCard({
       data-testid={`combatant-${c.id}`}
     >
       <div className="combatant-top">
-        <span
-          className={`faction ${c.faction}`}
-          title={c.faction === "pc" ? "Персонаж" : "NPC"}
-        >
-          {c.faction === "pc" ? "◆" : "◇"}
-        </span>
+        {!hidden && editable && (
+          <input
+            className="damage-target"
+            type="checkbox"
+            checked={marked}
+            aria-label={"Отметить " + c.name + " для урона"}
+            onChange={toggleMark}
+          />
+        )}
         <Field
           text
           label={`Имя ${c.name}`}
@@ -212,6 +185,32 @@ function CombatantCard({
           save={value => patch("name", value)}
           disabled={!editable}
         />
+        <select
+          aria-label={`Тип ${c.name}`}
+          value={c.faction}
+          disabled={!editable}
+          onChange={event =>
+            perform(
+              store.dispatch({
+                kind: "patch",
+                id: c.id,
+                patch: { faction: event.target.value as "pc" | "npc" },
+              }),
+            )
+          }
+        >
+          <option value="pc">Персонаж</option>
+          <option value="npc">NPC</option>
+        </select>
+        {c.tokenId && (
+          <button
+            className="token-open"
+            aria-label="Данные токена"
+            onClick={() => editToken(c.tokenId!)}
+          >
+            Карточка
+          </button>
+        )}
         {active && <span className="turn-label">ХОД</span>}
         <button
           className="icon-button delete"
@@ -266,9 +265,7 @@ function CombatantCard({
         ) : (
           <>
             <label className="hp-stat">
-              <span>
-                ХП <small>± урон / лечение</small>
-              </span>
+              <span>ХП / макс.</span>
               <div className="hp-inputs">
                 <Field
                   label={`ХП ${c.name}`}
@@ -285,6 +282,15 @@ function CombatantCard({
                 />
               </div>
             </label>
+            <label>
+              <span>Врем. ХП</span>
+              <Field
+                label={`Временные ХП ${c.name}`}
+                value={c.tempHp ?? 0}
+                save={value => patch("tempHp", value)}
+                disabled={!editable}
+              />
+            </label>
             <label className="ac-stat">
               <span>КЗ</span>
               <Field
@@ -297,48 +303,11 @@ function CombatantCard({
           </>
         )}
       </div>
-      <div className="card-bottom">
-        <span>
-          {c.tokenId ? "Связан с токеном" : "Без токена"}
-          {c.lastRoll &&
-            ` · d${c.lastRoll.sides}: ${c.lastRoll.natural} ${
-              c.bonus >= 0 ? "+" : "−"
-            } ${Math.abs(c.bonus)}`}
-        </span>
-        <select
-          aria-label={`Тип ${c.name}`}
-          value={c.faction}
-          disabled={!editable}
-          onChange={event =>
-            perform(
-              store.dispatch({
-                kind: "patch",
-                id: c.id,
-                patch: { faction: event.target.value as "pc" | "npc" },
-              }),
-            )
-          }
-        >
-          <option value="pc">Персонаж</option>
-          <option value="npc">NPC</option>
-        </select>
-      </div>
-      {c.tokenId && (
-        <div className="card-links">
-          <button className="quiet" onClick={() => editToken(c.tokenId!)}>
-            Данные токена
-          </button>
-          {c.lss && (
-            <>
-              <a href={c.lss.url} target="_blank" rel="noreferrer">
-                Лист LSS ↗
-              </a>
-              <button className="quiet" onClick={() => openSheet(c.tokenId!)}>
-                Встроенный лист
-              </button>
-            </>
-          )}
-        </div>
+      {c.lastRoll && (
+        <small className="roll-result">
+          d{c.lastRoll.sides} · {c.lastRoll.natural} {c.bonus >= 0 ? "+" : "−"}{" "}
+          {Math.abs(c.bonus)}
+        </small>
       )}
       {!hidden && (
         <div className="hp-bar">
@@ -462,8 +431,9 @@ function Combat() {
   const [name, setName] = useState("")
   const [picker, setPicker] = useState(false)
   const [error, setError] = useState("")
+  const [marks, setMarks] = useState<string[]>([])
+  useEffect(() => setMarks([]), [snapshot.sceneKey])
   const [editingToken, setEditingToken] = useState<string>()
-  const [sheetToken, setSheetToken] = useState<string>()
   useEffect(() => store.start(), [])
   const perform = (task: Promise<unknown>) => {
     setError("")
@@ -489,8 +459,19 @@ function Combat() {
   const roster = orderedCombatants(snapshot).filter(
     c => !c.tokenId || !invisibleIds.has(c.tokenId),
   )
+  const marked = roster
+    .filter(
+      c =>
+        marks.includes(c.id) &&
+        canEdit(c, snapshot.actor, snapshot.settings) &&
+        !(
+          snapshot.actor?.role !== "GM" &&
+          c.faction === "npc" &&
+          snapshot.settings.hideNpcStats
+        ),
+    )
+    .map(c => c.id)
   const editingItem = tokens.find(item => item.id === editingToken)
-  const sheetItem = tokens.find(item => item.id === sheetToken)
   const current = roster.find(c => c.id === snapshot.turn.combatantId)
   const control = canControl(snapshot.actor, snapshot.settings)
   const available = snapshot.ready && !snapshot.loading
@@ -500,7 +481,7 @@ function Combat() {
         <img src="./icon.svg" alt="" />
         <div>
           <strong>REcombat</strong>
-          <span>Инициатива и состояние боя</span>
+          <span>Версия {pkg.version}</span>
         </div>
         <span
           className={`sync ${snapshot.pending ? "pending" : ""}`}
@@ -539,31 +520,15 @@ function Combat() {
         <>
           <section className={`turn-panel ${snapshot.turn.active ? "running" : ""}`}>
             <div>
-              <p className="eyebrow">
-                {snapshot.turn.active
-                  ? `РАУНД ${snapshot.turn.round}`
-                  : "ПОЛЕ БОЯ ГОТОВО"}
-              </p>
+              {snapshot.turn.active && (
+                <p className="eyebrow">Раунд {snapshot.turn.round}</p>
+              )}
               <h1>
                 {snapshot.turn.active
                   ? current?.name ?? "Выберите следующего участника"
-                  : "Время бросать кости"}
+                  : "Бой"}
               </h1>
-              <p>
-                {snapshot.turn.active
-                  ? "Сейчас ходит этот участник"
-                  : `${roster.length} участников · d${snapshot.settings.diceSides}${
-                      snapshot.settings.rollMode === "advantage"
-                        ? " · преимущество"
-                        : snapshot.settings.rollMode === "disadvantage"
-                          ? " · помеха"
-                          : ""
-                    }`}
-              </p>
             </div>
-            <span className="turn-glyph" aria-hidden="true">
-              ⚔
-            </span>
             <div className="turn-controls">
               {snapshot.turn.active ? (
                 <>
@@ -602,15 +567,7 @@ function Combat() {
               )}
             </div>
           </section>
-          <AudioControls />
-          {sheetItem && (
-            <LssPanel
-              key={snapshot.sceneKey + sheetItem.id}
-              item={sheetItem}
-              snapshot={snapshot}
-              onClose={() => setSheetToken(undefined)}
-            />
-          )}
+
           <section className="roster">
             <div className="section-title">
               <h2>
@@ -642,8 +599,15 @@ function Combat() {
                     c={c}
                     snapshot={snapshot}
                     perform={perform}
+                    marked={marked.includes(c.id)}
+                    toggleMark={() =>
+                      setMarks(old =>
+                        old.includes(c.id)
+                          ? old.filter(id => id !== c.id)
+                          : [...old, c.id],
+                      )
+                    }
                     editToken={setEditingToken}
-                    openSheet={setSheetToken}
                   />
                 ))}
               </div>
@@ -654,6 +618,28 @@ function Combat() {
               </div>
             )}
           </section>
+          {roster.length > 0 && (
+            <DamageForm
+              markedCount={marked.length}
+              onApply={async (amount, fromMap) => {
+                const ids = fromMap
+                  ? ((await OBR.player.getSelection()) ?? []).map(tokenId => {
+                      const c = roster.find(row => row.tokenId === tokenId)
+                      if (!c) throw new Error("Выделите только токены участников боя.")
+                      return c.id
+                    })
+                  : marked
+                if (!ids.length)
+                  throw new Error(
+                    fromMap
+                      ? "Выделите токены на карте Owlbear."
+                      : "Отметьте цели в списке.",
+                  )
+                await store.dispatch({ kind: "damage", ids, amount })
+                return ids.length
+              }}
+            />
+          )}
           <section className="add-panel">
             <div className="add-buttons">
               <button
@@ -774,15 +760,10 @@ function Combat() {
               onClose={() => setEditingToken(undefined)}
             />
           )}
-          <LssGuide />
+          <AudioControls />
           <SettingsPanel snapshot={snapshot} perform={perform} />
-          <p className="save-note">
-            Общий список сохраняется в сцене. Все игроки могут добавлять участников
-            одновременно.
-          </p>
         </>
       )}
-      <ReleaseNotes />
       <Source />
     </main>
   )

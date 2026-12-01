@@ -256,8 +256,20 @@ export function normalizeOperation(value: unknown): Operation | null {
         ? { ...base, kind: "patch", id: value.id, patch }
         : null
     }
+    case "damage":
+      return Array.isArray(value.ids) &&
+        value.ids.length &&
+        value.ids.every(id => text(id, 250)) &&
+        integer(value.amount, 1, 2_000_000)
+        ? {
+            ...base,
+            kind: "damage",
+            ids: [...new Set<string>(value.ids)],
+            amount: value.amount,
+          }
+        : null
     case "hp":
-      return text(value.id, 250) && number(value.delta)
+      return text(value.id, 250) && number(value.delta, -2_000_000, 1_000_000)
         ? { ...base, kind: "hp", id: value.id, delta: value.delta }
         : null
     case "remove":
@@ -301,6 +313,12 @@ export function compareOperations(a: Operation, b: Operation): number {
     compareText(a.actorId, b.actorId) ||
     compareText(a.idempotencyId, b.idempotencyId)
   )
+}
+
+function changeHealth(c: Combatant, delta: number) {
+  const absorbed = Math.min(c.tempHp ?? 0, Math.max(0, -delta))
+  if (absorbed) c.tempHp = (c.tempHp ?? 0) - absorbed
+  c.hp = Math.max(0, Math.min(c.maxHp, c.hp + delta + absorbed))
 }
 
 /** A unique metadata key per operation avoids read/modify/write roster races. */
@@ -356,10 +374,20 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         }
         break
       }
+      case "damage": {
+        for (const id of op.ids) {
+          const c = roster.get(id)
+          if (c) {
+            changeHealth(c, -op.amount)
+            remember(c)
+          }
+        }
+        break
+      }
       case "hp": {
         const c = roster.get(op.id)
         if (c) {
-          c.hp = Math.max(0, Math.min(c.maxHp, c.hp + op.delta))
+          changeHealth(c, op.delta)
           remember(c)
         }
         break

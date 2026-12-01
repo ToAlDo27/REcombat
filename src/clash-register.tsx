@@ -221,9 +221,6 @@ function Register() {
             </tbody>
           </table>
           <ClashDamage key={view.sceneKey} view={view} marked={marks} />
-          <p className="hint">
-            Enter — вниз, Tab — вправо. Можно вставить столбец или блок из таблицы.
-          </p>
         </>
       )}
       {error && <p role="alert">{error}</p>}

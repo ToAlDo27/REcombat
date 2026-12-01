@@ -1,5 +1,5 @@
 :root {
-  font-family: Manrope, system-ui, sans-serif;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
   color: #eef1f7;
   background: #11151d;
   font-synthesis: none;
@@ -109,17 +109,13 @@ a:hover {
   color: var(--gold);
 }
 .turn-panel {
-  position: relative;
-  overflow: hidden;
-  margin-top: 18px;
-  border: 1px solid #3c3930;
-  background: linear-gradient(120deg, #272821, #1b222c);
-  border-radius: 13px;
-  padding: 19px;
-}
-.turn-panel.running {
-  border-color: #8c7044;
-  background: linear-gradient(115deg, #302a20, #1c232d);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
 }
 .eyebrow {
   font-size: 9px;
@@ -132,7 +128,7 @@ a:hover {
   font-size: 23px;
   letter-spacing: -0.65px;
   margin: 0;
-  max-width: 85%;
+  max-width: 100%;
   overflow-wrap: anywhere;
   line-height: 1.25;
 }
@@ -283,7 +279,10 @@ a:hover {
 }
 .stats {
   display: grid;
-  grid-template-columns: 1fr 0.6fr 1.65fr 0.6fr;
+  grid-template-columns: minmax(56px, 1.15fr) minmax(36px, 0.65fr) minmax(80px, 1.8fr) minmax(
+      48px,
+      0.9fr
+    ) minmax(34px, 0.6fr);
   gap: 8px;
   padding: 8px 12px;
 }
@@ -376,7 +375,7 @@ a:hover {
   background: #c67b7b;
 }
 .add-panel {
-  border: 1px dashed #394353;
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;
   margin: 13px 0 18px;
@@ -870,7 +869,6 @@ footer a {
   .stats {
     gap: 6px;
     padding: 8px 10px;
-    grid-template-columns: 1fr 0.58fr 1.7fr 0.58fr;
   }
   .stats small {
     display: none;
@@ -885,7 +883,7 @@ footer a {
     font-size: 9px;
   }
   .turn-panel {
-    padding: 16px;
+    padding: 12px 0;
   }
   .turn-panel h1 {
     font-size: 21px;
@@ -932,4 +930,60 @@ footer a {
   * {
     transition: none !important;
   }
+}
+
+.combatant-top select {
+  width: auto;
+  max-width: 90px;
+  font-size: 11px;
+}
+.combatant-top .damage-target {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--gold);
+}
+.combatant-top .token-open {
+  font-size: 11px;
+  padding: 6px 9px;
+}
+.stats label > span {
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+.roll-result {
+  display: block;
+  color: var(--muted);
+  margin: 0 12px 6px;
+}
+.damage-panel {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  margin-top: 12px;
+}
+.damage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.damage-actions label {
+  width: 66px;
+  font-size: 12px;
+}
+.damage-actions input {
+  display: block;
+  margin-top: 4px;
+}
+.damage-actions button {
+  min-height: 34px;
+  font-size: 12px;
+}
+.damage-panel small {
+  display: block;
+  margin-top: 6px;
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }

@@ -30,9 +30,9 @@ const token: Image = {
 const localItems = (page: Page) =>
   page.evaluate(() => (window as MockWindow).__obrMock.local)
 const rings = async (page: Page) =>
-  (await localItems(page)).filter(item => item.type === "PATH")
+  (await localItems(page)).filter(item => item.name.endsWith("turn-mark"))
 const labels = async (page: Page) =>
-  (await localItems(page)).filter(item => item.type === "LABEL")
+  (await localItems(page)).filter(item => item.type === "TEXT")
 
 async function mountBackground(page: Page) {
   // Exercise the actual overlay lifecycle. Separate audio iframe activation and
@@ -56,15 +56,15 @@ test("token stats and turn halo survive a reload without shared drawings", async
   })
   await page.getByRole("button", { name: "＋ Выделенные токены", exact: true }).click()
   await expect(rows(page)).toHaveCount(1)
-  await expect.poll(async () => (await labels(page)).length).toBe(1)
+  await expect.poll(async () => (await labels(page)).length).toBe(2)
   await add(page, "Лучник")
   await edit(page, "Максимум ХП Волк", "30")
   await edit(page, "ХП Волк", "27")
   await edit(page, "КЗ Волк", "15")
   await edit(page, "Инициатива Волк", "20")
   await edit(page, "Инициатива Лучник", "10")
-  await expect.poll(async () => JSON.stringify(await labels(page))).toContain("ХП 27/30")
-  await expect.poll(async () => JSON.stringify(await labels(page))).toContain("КЗ 15")
+  await expect.poll(async () => JSON.stringify(await labels(page))).toContain("27/30")
+  await expect.poll(async () => (await labels(page)).find(item => item.name.endsWith("shield-value"))).toMatchObject({text: {plainText: "15"}})
   await page.getByRole("button", { name: /^Начать бой/ }).click()
   await expect
     .poll(async () => (await rings(page)).map(item => item.attachedTo))
@@ -97,7 +97,7 @@ test("token stats and turn halo survive a reload without shared drawings", async
   await expect
     .poll(async () => (await rings(page)).map(item => item.attachedTo))
     .toEqual([token.id])
-  await expect.poll(async () => JSON.stringify(await labels(page))).toContain("ХП 26/30")
+  await expect.poll(async () => JSON.stringify(await labels(page))).toContain("26/30")
   expect(scene.metadata).toEqual(persisted)
   expect(scene.items).toHaveLength(1)
   expect(scene.items[0]).toEqual({ ...token, metadata: expect.any(Object) })

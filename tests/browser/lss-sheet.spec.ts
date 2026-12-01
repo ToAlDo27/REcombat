@@ -79,6 +79,8 @@ const token: Image = {
   grid: { dpi: 150, offset: { x: 0, y: 0 } },
 }
 
+test.skip(true, "LSS is suspended in the preview release.")
+
 test("embedded LSS SDK sheet updates linked HP and initiative and rejects wrong source, origin and protocol", async ({
   context,
 }) => {

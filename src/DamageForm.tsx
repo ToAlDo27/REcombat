@@ -1,0 +1,76 @@
+import { useRef, useState } from "react"
+import { parseInput } from "./clashScene"
+
+export function DamageForm({
+  markedCount,
+  onApply,
+}: {
+  markedCount: number
+  onApply: (value: number, fromMap: boolean) => Promise<number>
+}) {
+  const [amount, setAmount] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState("")
+  const [error, setError] = useState("")
+  const sending = useRef(false)
+  async function apply(fromMap: boolean) {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    setError("")
+    setMessage("")
+    try {
+      const value = parseInput("damage", amount)
+      const count = await onApply(value, fromMap)
+      setAmount("")
+      setMessage("Применён урон " + value + ". Целей: " + count + ".")
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось применить урон.")
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="damage-panel" aria-label="Нанесение урона">
+      <div className="damage-actions">
+        <label>
+          Урон
+          <input
+            inputMode="numeric"
+            placeholder="0"
+            value={amount}
+            disabled={busy}
+            onChange={event => {
+              setAmount(event.target.value)
+              setMessage("")
+              setError("")
+            }}
+            onKeyDown={event => {
+              if (event.key === "Enter" && !event.repeat) {
+                event.preventDefault()
+                void apply(markedCount === 0)
+              }
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={busy || !amount.trim() || !markedCount}
+          onClick={() => void apply(false)}
+        >
+          По отметкам ({markedCount})
+        </button>
+        <button
+          type="button"
+          disabled={busy || !amount.trim()}
+          onClick={() => void apply(true)}
+        >
+          По выделению на карте
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {message && <small role="status">{message}</small>}
+    </section>
+  )
+}

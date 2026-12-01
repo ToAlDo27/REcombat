@@ -11,7 +11,6 @@ import { PREFIX } from "./types"
 export const TOKEN_MENU_IDS = {
   add: `${PREFIX}/add-token`,
   data: `${PREFIX}/token-data`,
-  lss: `${PREFIX}/token-lss`,
 } as const
 
 type ContextMenuSdk = Pick<typeof OBR, "contextMenu" | "notification">
@@ -126,15 +125,6 @@ export function startTokenContextMenus(
       onClick: action(async context => {
         const { items } = currentTokens(context)
         await openWindow(items[0].id, "data")
-      }),
-    },
-    {
-      id: TOKEN_MENU_IDS.lss,
-      icons: [{ icon, label: "Открыть лист LSS", filter: tokenFilter(true) }],
-      onClick: action(async context => {
-        const { items } = currentTokens(context)
-        // The LSS tab also explains binding when this token has no character yet.
-        await openWindow(items[0].id, "lss")
       }),
     },
   ]

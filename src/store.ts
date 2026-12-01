@@ -314,6 +314,14 @@ export class CombatStore {
 
   private authorize(command: Command, actor: Actor): void {
     const state = this.snapshot
+    if (
+      (command.kind === "token" || command.kind === "patch") &&
+      command.patch.ac !== undefined &&
+      (!Number.isInteger(command.patch.ac) ||
+        command.patch.ac < 0 ||
+        command.patch.ac > 40)
+    )
+      throw new Error("Введите целое КЗ от 0 до 40.")
     if (command.kind === "settings" || command.kind === "resetInitiative") {
       if (actor.role !== "GM") throw new Error("Это действие доступно ведущему.")
     } else if (command.kind === "turn") {
@@ -334,6 +342,19 @@ export class CombatStore {
         item.createdUserId !== actor.id
       )
         throw new Error("Редактировать можно только свои токены.")
+    } else if (command.kind === "damage") {
+      for (const id of command.ids) {
+        const c = state.combatants.find(row => row.id === id)
+        if (
+          !c ||
+          !canEdit(c, actor, state.settings) ||
+          (actor.role !== "GM" &&
+            ((c.tokenId &&
+              !state.items.some(item => item.id === c.tokenId && item.visible)) ||
+              (c.faction === "npc" && state.settings.hideNpcStats)))
+        )
+          throw new Error("Выберите участников с доступными ХП.")
+      }
     } else if (command.kind !== "add") {
       const combatant = state.combatants.find(c => c.id === command.id)
       if (!combatant) throw new Error("Участник уже удалён из боя.")

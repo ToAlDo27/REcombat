@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { Item } from "@owlbear-rodeo/sdk"
-import { normalizeLssLink } from "./lss"
 import { readTokenProfile, tokenProfileFromCombatant } from "./tokenData"
 import type {
   Combatant,
@@ -65,7 +64,7 @@ export default function TokenEditor({
     try {
       const patch: TokenProfilePatch = {}
       if (dirty.current.has("name")) patch.name = draft.name.trim()
-      for (const key of ["hp", "maxHp", "ac", "bonus"] as const)
+      for (const key of ["hp", "maxHp", "tempHp", "ac", "bonus"] as const)
         if (dirty.current.has(key)) {
           if (!draft[key].trim()) throw new Error("Заполните числовые поля карточки.")
           patch[key] = Number(draft[key])
@@ -74,13 +73,6 @@ export default function TokenEditor({
         patch.initiative = draft.initiative.trim() ? Number(draft.initiative) : null
       if (dirty.current.has("faction")) patch.faction = draft.faction
       if (dirty.current.has("rollMode")) patch.rollMode = draft.rollMode || null
-      if (dirty.current.has("lssUrl") || dirty.current.has("lssSync")) {
-        patch.lss = draft.lssUrl.trim()
-          ? normalizeLssLink({ url: draft.lssUrl, sync: draft.lssSync })
-          : null
-        if (draft.lssUrl.trim() && !patch.lss)
-          throw new Error("Вставьте ссылку на персонажа longstoryshort.app или его ID.")
-      }
       await onSave(patch)
       if (add && !combatant) await onAdd(initiativeMode)
       onClose()
@@ -141,7 +133,8 @@ export default function TokenEditor({
             [
               ["hp", "Текущие ХП", 0, 1_000_000],
               ["maxHp", "Максимальные ХП", 1, 1_000_000],
-              ["ac", "Класс защиты", 0, 10000],
+              ["tempHp", "Временные ХП", 0, 1_000_000],
+              ["ac", "Класс защиты", 0, 40],
               ["bonus", "Бонус инициативы", -10000, 10000],
             ] as const
           ).map(([key, label, min, max]) => (
@@ -195,23 +188,6 @@ export default function TokenEditor({
             </select>
           </label>
         </div>
-        <label>
-          Персонаж LSS
-          <input
-            type="text"
-            value={draft.lssUrl}
-            placeholder="Ссылка longstoryshort.app или ID персонажа"
-            onChange={event => change("lssUrl", event.target.value)}
-          />
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={draft.lssSync}
-            onChange={event => change("lssSync", event.target.checked)}
-          />
-          Принимать инициативу из LSS
-        </label>
         {!combatant && (
           <label>
             При добавлении в бой
@@ -246,12 +222,11 @@ function draftFromProfile(profile: TokenProfile) {
     name: profile.name,
     hp: String(profile.hp),
     maxHp: String(profile.maxHp),
+    tempHp: String(profile.tempHp ?? 0),
     ac: String(profile.ac),
     bonus: String(profile.bonus),
     initiative: profile.initiative === null ? "" : String(profile.initiative),
     faction: profile.faction,
     rollMode: (profile.rollMode ?? "") as NonNullable<TokenProfile["rollMode"]> | "",
-    lssUrl: profile.lss?.url ?? "",
-    lssSync: profile.lss?.sync ?? true,
   }
 }

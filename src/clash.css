@@ -3,8 +3,8 @@
     14px/1.45 Roboto,
     "Segoe UI",
     sans-serif;
-  color: #f2eee5;
-  background: #20212a;
+  color: #eef1f7;
+  background: #11151d;
   color-scheme: dark;
 }
 * {
@@ -16,7 +16,7 @@ body {
 .clash-register {
   max-width: 760px;
   margin: auto;
-  padding: 16px;
+  padding: 12px;
 }
 header,
 .audio-controls {
@@ -26,7 +26,7 @@ header,
 }
 header {
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 h1 {
   font-size: 20px;
@@ -51,7 +51,7 @@ td {
 }
 th:first-child {
   text-align: left;
-  width: 38%;
+  width: 30%;
   overflow-wrap: anywhere;
 }
 thead th {
@@ -133,4 +133,14 @@ button {
 .damage-panel button:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.audio-controls {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #353d4b;
+  flex-wrap: wrap;
+}
+.audio-controls input {
+  width: 80px;
 }

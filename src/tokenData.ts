@@ -30,13 +30,15 @@ export function normalizeTokenPatch(value: unknown): TokenProfilePatch | null {
   }
   for (const [key, min, max] of [
     ["hp", 0, 1_000_000],
+    ["tempHp", 0, 1_000_000],
     ["maxHp", 1, 1_000_000],
     ["ac", 0, 10000],
     ["bonus", -10000, 10000],
   ] as const) {
     if (!own(value, key)) continue
     const field = value[key]
-    if (!finite(field, min, max)) return null
+    if (!finite(field, min, max) || (key === "tempHp" && !Number.isInteger(field)))
+      return null
     result[key] = field
   }
   if (own(value, "initiative")) {
@@ -108,6 +110,7 @@ export function tokenProfileFromCombatant(combatant: Combatant): TokenProfile {
     name,
     hp,
     maxHp,
+    ...(combatant.tempHp !== undefined ? { tempHp: combatant.tempHp } : {}),
     ac,
     bonus,
     initiative,

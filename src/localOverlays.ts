@@ -27,6 +27,8 @@ export function localOverlays<View extends SceneView>(
   let running: Promise<void> | undefined
   let destroyed = false
   let lastError: unknown
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let retryDelay = 250
 
   const idFor = (key: string) => {
     let id = ids.get(key)
@@ -49,7 +51,7 @@ export function localOverlays<View extends SceneView>(
       name: `REcombat · ${kind}`,
       createdUserId: snapshot.actor!.id,
       lastModifiedUserId: snapshot.actor!.id,
-      lastModified: "1970-01-01T00:00:00.000Z",
+      lastModified: new Date().toISOString(),
       metadata: { [marker]: { owner, version: 1 } },
       position,
       rotation: 0,
@@ -57,7 +59,7 @@ export function localOverlays<View extends SceneView>(
       zIndex: kind === "turn" ? 1000 : 1001,
       visible: token.visible,
       locked: true,
-      layer: "ATTACHMENT",
+      layer: "TEXT",
       attachedTo: token.id,
       disableHit: true,
       disableAutoZIndex: true,
@@ -67,7 +69,13 @@ export function localOverlays<View extends SceneView>(
 
   async function getBounds(token: Item) {
     // The host accounts for image DPI, grid offset, rotation and non-uniform scale.
-    const geometry = JSON.stringify(token)
+    const geometry = JSON.stringify([
+      token.position,
+      token.rotation,
+      token.scale,
+      "image" in token && token.image,
+      "grid" in token && token.grid,
+    ])
     const cached = bounds.get(token.id)
     if (cached?.geometry === geometry) return cached.value
     const value = await sdk.scene.items.getItemBounds([token.id])
@@ -139,10 +147,28 @@ export function localOverlays<View extends SceneView>(
         try {
           await reconcile(latest, handled)
           lastError = undefined
+          retryDelay = 250
         } catch (error) {
-          if (String(error) !== String(lastError))
+          if (String(error) !== String(lastError)) {
             console.warn("REcombat: не удалось обновить подписи токенов", error)
+            if (OBR.isAvailable)
+              void OBR.notification
+                .show(
+                  "REcombat · Ошибка отображения токенов. " +
+                    (error instanceof Error ? error.message : String(error)),
+                  "ERROR",
+                )
+                .catch(() => undefined)
+          }
           lastError = error
+          if (!destroyed && !retry && latest?.ready) {
+            retry = setTimeout(() => {
+              retry = undefined
+              version++
+              schedule()
+            }, retryDelay)
+            retryDelay = Math.min(8000, retryDelay * 2)
+          }
         }
       }
     })().finally(() => {
@@ -159,6 +185,7 @@ export function localOverlays<View extends SceneView>(
     },
     async destroy() {
       destroyed = true
+      clearTimeout(retry)
       version++
       await running
       if (latest?.ready) {

@@ -6,7 +6,7 @@ export const TOKEN_WINDOW_ID = `${PREFIX}/token-window`
 /** A dedicated modal keeps token editing available with the tracker closed. */
 export async function openTokenWindow(
   tokenId: string,
-  tab: "data" | "lss" = "data",
+  tab: "data" = "data",
 ): Promise<void> {
   const url = new URL("token.html", document.baseURI)
   url.searchParams.set("token", tokenId)

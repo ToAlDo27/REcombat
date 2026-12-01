@@ -62,6 +62,8 @@ async function select(page: Page, ids: string[]) {
   }, ids)
 }
 
+test.skip(true, "LSS is suspended in the preview release.")
+
 test("a sheet linked through the token card receives official initiative before combat and syncs two real UIs", async ({
   context,
 }) => {

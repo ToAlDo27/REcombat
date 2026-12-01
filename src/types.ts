@@ -25,6 +25,7 @@ export interface TokenProfile {
   initiative: number | null
   bonus: number
   hp: number
+  tempHp?: number
   maxHp: number
   ac: number
   faction: "pc" | "npc"
@@ -70,6 +71,7 @@ export type Command =
   | { kind: "add"; combatant: Combatant; initiative?: TokenInitiative }
   | { kind: "token"; tokenId: string; base: TokenProfile; patch: TokenProfilePatch }
   | { kind: "patch"; id: string; patch: Partial<Omit<Combatant, "id" | "tokenId">> }
+  | { kind: "damage"; ids: string[]; amount: number }
   | { kind: "hp"; id: string; delta: number }
   | { kind: "remove"; id: string }
   | { kind: "roll"; id: string; result: RollResult }

@@ -43,7 +43,10 @@ test("a prepared token retains its LSS link, stats and initiative through adding
     }
   })
   const scene = new SharedScene()
-  scene.items = [structuredClone(token)]
+  scene.items = [{ ...structuredClone(token), metadata: { [PROFILE_KEY]: {
+    schema: 1, name: "Волк", hp: 10, maxHp: 10, ac: 10, bonus: 0, faction: "pc", initiative: null,
+    lss: { url: "https://longstoryshort.app/characters/digital/wolf-lss/", characterId: "wolf-lss", sync: true }
+  }} }]
   const page = await scene.page(context, "Мастер", "GM")
   await page.setViewportSize({ width: 400, height: 1100 })
   await page.evaluate(async () => {
@@ -59,9 +62,7 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await form.getByLabel("Бонус инициативы", { exact: true }).fill("4")
   await form.getByLabel("Инициатива", { exact: true }).fill("17")
   await form.getByLabel("Бросок этого токена", { exact: true }).selectOption("advantage")
-  await form
-    .getByLabel("Персонаж LSS", { exact: true })
-    .fill("https://longstoryshort.app/characters/digital/wolf-lss/")
+  await expect(form.getByLabel("Персонаж LSS")).toHaveCount(0)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true)
@@ -89,7 +90,7 @@ test("a prepared token retains its LSS link, stats and initiative through adding
     .poll(() =>
       page.evaluate(() => JSON.stringify((window as MockWindow).__obrMock.local)),
     )
-    .toContain("ХП 23/30")
+    .toContain("23/30")
 
   await page.reload()
   await expect(rows(page)).toHaveCount(0)
@@ -103,9 +104,7 @@ test("a prepared token retains its LSS link, stats and initiative through adding
     "Северный волк",
   )
   await expect(form.getByLabel("Текущие ХП", { exact: true })).toHaveValue("23")
-  await expect(form.getByLabel("Персонаж LSS", { exact: true })).toHaveValue(
-    "https://longstoryshort.app/characters/digital/wolf-lss/",
-  )
+  await expect(form.getByLabel("Персонаж LSS")).toHaveCount(0)
   await form
     .getByRole("button", { name: "Сохранить и добавить в бой", exact: true })
     .click()
@@ -115,7 +114,7 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   )
   await expect(
     rows(page).getByRole("link", { name: "Лист LSS ↗", exact: true }),
-  ).toHaveAttribute("href", "https://longstoryshort.app/characters/digital/wolf-lss/")
+  ).toHaveCount(0)
 
   await rows(page).getByRole("button", { name: "Данные токена", exact: true }).click()
   await form.getByLabel("Бонус инициативы", { exact: true }).fill("5")
@@ -126,7 +125,11 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await expect(page.getByLabel("Инициатива Северный волк", { exact: true })).toHaveValue(
     "21",
   )
-  await edit(page, "ХП Северный волк", "-3")
+  await edit(page, "Временные ХП Северный волк", "5")
+  await page.getByLabel("Отметить Северный волк для урона").check()
+  await page.getByLabel("Урон", { exact: true }).fill("8")
+  await page.getByRole("button", { name: /По отметкам/ }).click()
+  await expect(page.getByLabel("Временные ХП Северный волк", { exact: true })).toHaveValue("0")
   await expect(page.getByLabel("ХП Северный волк", { exact: true })).toHaveValue("20")
   await rows(page)
     .getByRole("button", { name: "Удалить Северный волк", exact: true })
@@ -140,12 +143,12 @@ test("a prepared token retains its LSS link, stats and initiative through adding
     .poll(() =>
       page.evaluate(() => JSON.stringify((window as MockWindow).__obrMock.local)),
     )
-    .toContain("ХП 20/30")
+    .toContain("20/30")
   await expect
     .poll(() =>
       page.evaluate(
         () =>
-          (window as MockWindow).__obrMock.local.filter(item => item.type === "LABEL")
+          (window as MockWindow).__obrMock.local.filter(item => item.name.endsWith("hp-value"))
             .length,
       ),
     )
