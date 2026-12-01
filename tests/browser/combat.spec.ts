@@ -33,16 +33,11 @@ test("three players retain simultaneous registrations, additive damage and indep
   }
 
   await gm.getByRole("button", { name: "Бросить инициативу Эльф", exact: true }).click()
-  const rolled = Number(
-    await gm.getByLabel("Инициатива Эльф", { exact: true }).inputValue(),
-  )
-  await expect
-    .poll(async () =>
-      Number(await p1.getByLabel("Инициатива Эльф", { exact: true }).inputValue()),
-    )
-    .toBeGreaterThanOrEqual(1)
-  expect(rolled).toBeGreaterThanOrEqual(1)
-  expect(rolled).toBeLessThanOrEqual(20)
+  const initiative = gm.getByLabel("Инициатива Эльф", { exact: true })
+  await expect(initiative).toHaveValue(/^(?:[1-9]|1\d|20)$/)
+  const rolled = await initiative.inputValue()
+  for (const player of [p1, p2])
+    await expect(player.getByLabel("Инициатива Эльф", { exact: true })).toHaveValue(rolled)
   await gm.getByRole("button", { name: /^Начать бой/ }).click()
   await expect(gm.getByRole("button", { name: /^Следующий ход/ })).toBeEnabled()
   await gm.getByRole("button", { name: /^Следующий ход/ }).click()
