@@ -1,4 +1,6 @@
-/** A short, original metallic strike, synthesized locally without audio downloads. */
+/** Original combat cues synthesized locally without audio downloads. */
+export type CombatSound = "start" | "turn"
+
 export class SwordSound {
   private context?: AudioContext
   private master?: GainNode
@@ -64,7 +66,7 @@ export class SwordSound {
       )
   }
 
-  play(): void {
+  play(cue: CombatSound = "turn"): void {
     const context = this.context
     const master = this.master
     if (
@@ -77,7 +79,8 @@ export class SwordSound {
     )
       return
     const now = context.currentTime
-    const duration = 0.46
+    const opening = cue === "start"
+    const duration = opening ? 0.85 : 0.46
     const buffer = context.createBuffer(
       1,
       Math.ceil(context.sampleRate * duration),
@@ -86,16 +89,24 @@ export class SwordSound {
     const samples = buffer.getChannelData(0)
     for (let index = 0; index < samples.length; index++) {
       const time = index / context.sampleRate
-      samples[index] = (Math.random() * 2 - 1) * Math.exp(-time * 32)
+      // The opening cue has two closely spaced impacts; turns use a single tap.
+      const envelope =
+        Math.exp(-time * 32) +
+        (opening && time >= 0.19 ? 0.8 * Math.exp(-(time - 0.19) * 25) : 0)
+      samples[index] = (Math.random() * 2 - 1) * envelope
     }
     const noise = context.createBufferSource()
     noise.buffer = buffer
     const filter = context.createBiquadFilter()
     filter.type = "highpass"
-    filter.frequency.value = 2100
+    filter.frequency.value = opening ? 1400 : 2100
     const impact = context.createGain()
     impact.gain.setValueAtTime(0.42, now)
     impact.gain.exponentialRampToValueAtTime(0.001, now + 0.15)
+    if (opening) {
+      impact.gain.setValueAtTime(0.3, now + 0.19)
+      impact.gain.exponentialRampToValueAtTime(0.001, now + 0.4)
+    }
     noise.connect(filter)
     filter.connect(impact)
     impact.connect(master)
@@ -107,12 +118,20 @@ export class SwordSound {
     noise.start(now)
     noise.stop(now + duration)
 
-    for (const [frequency, strength, decay] of [
-      [970, 0.21, 0.36],
-      [1603, 0.13, 0.29],
-      [2471, 0.08, 0.23],
-      [3833, 0.045, 0.17],
-    ]) {
+    const partials = opening
+      ? [
+          [520, 0.17, 0.55],
+          [783, 0.11, 0.46],
+          [1267, 0.08, 0.39],
+          [2063, 0.045, 0.29],
+        ]
+      : [
+          [970, 0.21, 0.36],
+          [1603, 0.13, 0.29],
+          [2471, 0.08, 0.23],
+          [3833, 0.045, 0.17],
+        ]
+    for (const [frequency, strength, decay] of partials) {
       const tone = context.createOscillator()
       const envelope = context.createGain()
       tone.type = "sine"
@@ -120,7 +139,13 @@ export class SwordSound {
       tone.frequency.exponentialRampToValueAtTime(frequency, now + 0.035)
       envelope.gain.setValueAtTime(0.0001, now)
       envelope.gain.exponentialRampToValueAtTime(strength, now + 0.003)
-      envelope.gain.exponentialRampToValueAtTime(0.0001, now + decay)
+      if (opening) {
+        // A second metal ring gives the opening cue a distinct rhythm.
+        envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
+        envelope.gain.setValueAtTime(0.0001, now + 0.19)
+        envelope.gain.exponentialRampToValueAtTime(strength * 0.8, now + 0.193)
+        envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.19 + decay)
+      } else envelope.gain.exponentialRampToValueAtTime(0.0001, now + decay)
       tone.connect(envelope)
       envelope.connect(master)
       tone.onended = () => {

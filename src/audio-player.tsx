@@ -46,7 +46,7 @@ const resize = (small: boolean) => {
   publishView?.()
   void Promise.all([
     OBR.popover.setWidth(AUDIO_POPOVER, small ? 220 : 320),
-    OBR.popover.setHeight(AUDIO_POPOVER, small ? 56 : 240),
+    OBR.popover.setHeight(AUDIO_POPOVER, small ? 56 : 320),
   ]).catch(() => undefined)
 }
 sound.setVolume(preferences.volume)
@@ -69,12 +69,14 @@ OBR.onReady(() => {
     }
   })
   const unlistenTurns = OBR.broadcast.onMessage(AUDIO_TURN, event => {
-    const data = event.data as { scene?: unknown; turn?: unknown } | undefined
+    const data = event.data as
+      | { scene?: unknown; turn?: unknown; cue?: unknown }
+      | undefined
     if (!data || typeof data.scene !== "string" || typeof data.turn !== "string") return
     const key = JSON.stringify([data.scene, data.turn])
     if (key === lastTurn) return
     lastTurn = key
-    if (preferences.enabled) sound.play()
+    if (preferences.enabled) sound.play(data.cue === "start" ? "start" : "turn")
   })
   publish()
   window.addEventListener(
@@ -162,6 +164,14 @@ function AudioPlayer() {
               }
             />
           </label>
+          <div className="previews" aria-label="Прослушать сигналы">
+            <button disabled={!status().enabled} onClick={() => sound.play("start")}>
+              ▶ Начало боя
+            </button>
+            <button disabled={!status().enabled} onClick={() => sound.play("turn")}>
+              ▶ Смена хода
+            </button>
+          </div>
           {error && <p role="alert">{error}</p>}
         </>
       )}

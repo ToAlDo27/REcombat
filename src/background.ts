@@ -14,6 +14,7 @@ if (OBR.isAvailable) {
   const overlays = createOverlayRenderer()
   let previousScene = ""
   let previousTurn = ""
+  let previousActive = false
   let initialized = false
   const stop = store.start()
   const update = () => {
@@ -31,18 +32,25 @@ if (OBR.isAvailable) {
     if (!initialized || previousScene !== snapshot.sceneKey) {
       previousScene = snapshot.sceneKey
       previousTurn = turn
+      previousActive = snapshot.turn.active
       initialized = true
       return
     }
     if (previousTurn !== turn) {
       previousTurn = turn
+      const cue = previousActive ? "turn" : "start"
+      previousActive = snapshot.turn.active
       // User activation belongs to the visible audio iframe. This background
       // only relays turn changes, so opening the action cannot double playback.
       if (snapshot.turn.active && snapshot.settings.sound)
         void OBR.broadcast
           .sendMessage(
             AUDIO_TURN,
-            { scene: snapshot.sceneKey, turn },
+            {
+              scene: snapshot.sceneKey,
+              turn: JSON.stringify([turn, snapshot.turn.eventId]),
+              cue,
+            },
             { destination: "LOCAL" },
           )
           .catch(() => undefined)

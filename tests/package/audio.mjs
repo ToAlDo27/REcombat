@@ -76,6 +76,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
     const probe = {
       peak: 0,
       strikes: 0,
+      durations: [],
       reset() {
         probe.peak = 0
       },
@@ -84,6 +85,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (...args) {
       probe.strikes++
+      probe.durations.push(this.buffer?.duration ?? 0)
       return start.apply(this, args)
     }
     const connect = AudioNode.prototype.connect
@@ -189,6 +191,11 @@ test("packaged audio plays after activation and volume changes with real SDK sub
     .poll(() => audioFrame.evaluate(() => window.__audioProbe.strikes))
     .toBe(beforeStart + 1)
   await expect.poll(peak).toBeGreaterThan(0.005)
+  assert.ok(
+    Math.abs(
+      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.85,
+    ) < 0.01,
+  )
 
   await action.getByRole("button", { name: "Звук включён", exact: true }).click()
   await expect(
@@ -198,7 +205,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect(
     action.getByRole("button", { name: "Звук включён", exact: true }),
   ).toBeVisible()
-  await page.waitForTimeout(500)
+  await page.waitForTimeout(950)
   const beforeNext = await audioFrame.evaluate(() => window.__audioProbe.strikes)
   await audioFrame.evaluate(() => window.__audioProbe.reset())
   await action.getByRole("button", { name: /Следующий ход/ }).click()
@@ -206,6 +213,11 @@ test("packaged audio plays after activation and volume changes with real SDK sub
     .poll(() => audioFrame.evaluate(() => window.__audioProbe.strikes))
     .toBe(beforeNext + 1)
   await expect.poll(peak).toBeGreaterThan(0.005)
+  assert.ok(
+    Math.abs(
+      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.46,
+    ) < 0.01,
+  )
   await expect(action.locator(".sync")).toHaveText("● Сохранено")
 
   await page.locator('iframe[name="action"]').evaluate(element => element.remove())

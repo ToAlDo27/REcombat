@@ -120,7 +120,7 @@ export async function openAudioPlayer() {
     url: new URL(clashAudio ? "audio.html?source=clash" : "audio.html", document.baseURI)
       .href,
     width: 320,
-    height: 240,
+    height: 320,
     anchorReference: "POSITION",
     anchorPosition: { left: 20, top: 100 },
     anchorOrigin: { horizontal: "LEFT", vertical: "TOP" },

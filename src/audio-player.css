@@ -61,6 +61,19 @@ body {
   flex: 1;
   accent-color: #8dd5d0;
 }
+.audio-player .previews {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.audio-player .previews button {
+  flex: 1;
+  font-size: 12px;
+}
+.audio-player button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .audio-player [role="alert"] {
   color: #ffb7a6;
 }
