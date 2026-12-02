@@ -139,21 +139,8 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await expect
     .poll(() => scene.items[0].metadata[PROFILE_KEY])
     .toMatchObject({ hp: 20, initiative: 21, bonus: 5 })
-  await expect
-    .poll(() =>
-      page.evaluate(() => JSON.stringify((window as MockWindow).__obrMock.local)),
-    )
-    .toContain("20/30")
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as MockWindow).__obrMock.local.filter(item => item.name.endsWith("hp-value"))
-            .length,
-      ),
-    )
-    .toBe(1)
-
+  const badges = () => page.evaluate(() => (window as MockWindow).__obrMock.local.filter(i => i.attachedTo === "prepared-wolf"))
+  await expect.poll(badges).toHaveLength(0)
   await page.getByRole("button", { name: "Настроить токен Волк", exact: true }).click()
   await expect(form.getByLabel("Текущие ХП", { exact: true })).toHaveValue("20")
   await form.getByLabel("При добавлении в бой", { exact: true }).selectOption("roll")
@@ -169,6 +156,11 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await expect
     .poll(() => scene.items[0].metadata[PROFILE_KEY])
     .toMatchObject({ hp: 20, initiative: 24 })
+  await expect.poll(async () => (await badges()).filter(i => i.name.endsWith("hp-value"))).toHaveLength(1)
+  scene.items = []
+  await page.evaluate(() => (window as MockWindow).__obrMock.receiveItems([]))
+  await expect(rows(page)).toHaveCount(0)
+  await expect.poll(badges).toHaveLength(0)
   scene.assertAtomicWrites()
   expect(scene.errors).toEqual([])
 })

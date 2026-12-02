@@ -37,6 +37,8 @@ jobs:
         run: npm run package
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+      - name: Verify the packaged registers and map badges
+        run: npm run test:package
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

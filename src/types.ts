@@ -62,6 +62,7 @@ export interface Turn {
 }
 export interface CombatState {
   combatants: Combatant[]
+  removedTokenIds: string[]
   tokenProfiles: Record<string, TokenProfile>
   settings: Settings
   turn: Turn

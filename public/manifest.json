@@ -1,7 +1,7 @@
 {
   "name": "REcombat",
   "description": "Инициатива, урон, здоровье и класс защиты на токенах Owlbear Rodeo.",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "manifest_version": 1,
   "icon": "/icon.svg",
   "author": "ToAlDo27",

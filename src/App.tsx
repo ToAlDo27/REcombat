@@ -1,3 +1,4 @@
+import { HpSteps } from "./HpSteps"
 import { DamageForm } from "./DamageForm"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import OBR from "@owlbear-rodeo/sdk"
@@ -79,42 +80,26 @@ function Field({
   text?: boolean
   placeholder?: string
 }) {
-  const [draft, setDraft] = useState(value === null ? "" : String(value))
-  const focused = useRef(false)
-  const dirty = useRef(false)
-  useEffect(() => {
-    if (!focused.current) setDraft(value === null ? "" : String(value))
-  }, [value])
-  const commit = () => {
-    if (dirty.current) {
-      dirty.current = false
-      save(draft.trim())
-    }
-  }
+  const [draft, setDraft] = useState<string | null>(null)
+  const cancelled = useRef(false)
   return (
     <input
       aria-label={label}
-      value={draft}
+      value={draft ?? String(value ?? "")}
       disabled={disabled}
       placeholder={placeholder}
       inputMode={text ? "text" : "decimal"}
-      onFocus={() => {
-        focused.current = true
-      }}
-      onChange={event => {
-        dirty.current = true
-        setDraft(event.target.value)
-      }}
+      onChange={event => setDraft(event.target.value)}
       onBlur={() => {
-        focused.current = false
-        commit()
-        setDraft(value === null ? "" : String(value))
+        if (!cancelled.current && draft !== null) save(draft.trim())
+        cancelled.current = false
+        setDraft(null)
       }}
       onKeyDown={event => {
         if (event.key === "Enter") event.currentTarget.blur()
         if (event.key === "Escape") {
-          dirty.current = false
-          setDraft(value === null ? "" : String(value))
+          cancelled.current = true
+          setDraft(null)
           event.currentTarget.blur()
         }
       }}
@@ -151,6 +136,7 @@ function CombatantCard({
         perform(store.dispatch({ kind: "patch", id: c.id, patch: { name: value } }))
       return
     }
+    if (field === "hp") value = value.replace(/^−/, "-")
     if (field === "hp" && /^[+-]\d+(\.\d+)?$/.test(value)) {
       perform(store.dispatch({ kind: "hp", id: c.id, delta: Number(value) }))
       return
@@ -264,7 +250,7 @@ function CombatantCard({
           <div className="hidden-stats">Показатели скрыты</div>
         ) : (
           <>
-            <label className="hp-stat">
+            <div className="hp-stat">
               <span>ХП / макс.</span>
               <div className="hp-inputs">
                 <Field
@@ -281,7 +267,12 @@ function CombatantCard({
                   disabled={!editable}
                 />
               </div>
-            </label>
+              <HpSteps
+                name={c.name}
+                disabled={!editable}
+                change={delta => perform(store.dispatch({ kind: "hp", id: c.id, delta }))}
+              />
+            </div>
             <label>
               <span>Врем. ХП</span>
               <Field

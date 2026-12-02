@@ -1,3 +1,4 @@
+import { sameData } from "./sameData"
 import OBR, { type Item, type Metadata, type Player } from "@owlbear-rodeo/sdk"
 import {
   canControl,
@@ -431,8 +432,7 @@ export class CombatStore {
           .filter(
             item =>
               profiles[item.id] &&
-              JSON.stringify(item.metadata?.[TOKEN_DATA_KEY]) !==
-                JSON.stringify(tokenMetadata(profiles[item.id])),
+              !sameData(item.metadata?.[TOKEN_DATA_KEY], tokenMetadata(profiles[item.id])),
           )
           .map(item => item.id)
         if (!ids.length) continue

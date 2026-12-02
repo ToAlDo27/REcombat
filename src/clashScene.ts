@@ -211,7 +211,7 @@ export function watchClash(publish: (view: ClashView) => void) {
 
 export interface Edit {
   id: string
-  field: Field | "damage"
+  field: Field | "damage" | "heal"
   value: number
 }
 export function parseInput(field: Edit["field"], raw: string) {
@@ -222,18 +222,29 @@ export function parseInput(field: Edit["field"], raw: string) {
     Math.abs(n) > (field === "damage" ? 2 * MAX_HP : MAX_HP) ||
     (field === "ac" && (n < 0 || n > 40)) ||
     ((field === "hp" || field === "tempHp") && n < 0) ||
-    (field === "damage" && n < 1) ||
+    ((field === "damage" || field === "heal") && n < 1) ||
     (field === "maxHp" && n < 1)
   )
     throw new Error(
-      field === "damage"
-        ? "Введите целый урон от 1 до 2 000 000."
-        : field === "ac"
-          ? "Введите целое КЗ от 0 до 40."
-          : "Проверьте значение поля «" + titles[field] + "».",
+      field === "heal"
+        ? "Введите целое лечение от 1 до 1 000 000."
+        : field === "damage"
+          ? "Введите целый урон от 1 до 2 000 000."
+          : field === "ac"
+            ? "Введите целое КЗ от 0 до 40."
+            : "Проверьте значение поля «" + titles[field] + "».",
     )
   return n
 }
+export function parseCell(id: string, field: Field, input: string): Edit {
+  const raw = input.trim().replace(/^−/, "-")
+  if (field === "hp" && /^[+-]\d+$/.test(raw)) {
+    const operation = raw[0] === "+" ? "heal" : "damage"
+    return { id, field: operation, value: parseInput(operation, raw.slice(1)) }
+  }
+  return { id, field, value: parseInput(field, raw) }
+}
+
 export async function saveEdits(edits: Edit[], view: ClashView, requestId: string) {
   for (const edit of edits) {
     const row = view.rows.find(r => r.item.id === edit.id)
@@ -250,7 +261,7 @@ export async function saveEdits(edits: Edit[], view: ClashView, requestId: strin
         (!token.visible && view.actor?.role !== "GM")
       )
         throw new Error("Токен вышел из боя.")
-      if (edit.field === "damage") {
+      if (edit.field === "damage" || edit.field === "heal") {
         // Keep the receipt with the two pools so that a duplicate delivery cannot hit twice.
         const receiptKey = "com.toaldo27.recombat/clash-damage-receipts"
         const stored = token.metadata[receiptKey]
@@ -268,9 +279,14 @@ export async function saveEdits(edits: Edit[], view: ClashView, requestId: strin
           temp < 0
         )
           throw new Error("Проверьте ХП токена «" + token.name + "».")
-        const absorbed = Math.min(temp, edit.value)
-        token.metadata[keys.tempHp] = String(temp - absorbed)
-        token.metadata[keys.hp] = String(Math.max(0, hp - (edit.value - absorbed)))
+        if (edit.field === "heal") {
+          const maximum = numeric(token.metadata[keys.maxHp]) ?? MAX_HP
+          token.metadata[keys.hp] = String(Math.min(maximum, hp + edit.value))
+        } else {
+          const absorbed = Math.min(temp, edit.value)
+          token.metadata[keys.tempHp] = String(temp - absorbed)
+          token.metadata[keys.hp] = String(Math.max(0, hp - (edit.value - absorbed)))
+        }
         token.metadata[receiptKey] = [...recent.slice(-31), requestId]
       } else {
         token.metadata[keys[edit.field]] = String(edit.value)

@@ -30,6 +30,7 @@ export function emptyState(): CombatState {
   return {
     combatants: [],
     tokenProfiles: {},
+    removedTokenIds: [],
     settings: { ...DEFAULT_SETTINGS },
     turn: { active: false, combatantId: null, round: 1, eventId: null },
     opCount: 0,
@@ -57,8 +58,14 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-export function orderedCombatants(state: CombatState): Combatant[] {
-  return [...state.combatants].sort((a, b) => {
+export function orderedCombatants(
+  state: CombatState & { items?: { id: string }[] },
+): Combatant[] {
+  const present = state.items && new Set(state.items.map(item => item.id))
+  const roster = state.combatants.filter(
+    c => !present || !c.tokenId || present.has(c.tokenId),
+  )
+  return roster.sort((a, b) => {
     // Unrolled participants stay at the end in either initiative direction.
     if (a.initiative === null && b.initiative !== null) return 1
     if (b.initiative === null && a.initiative !== null) return -1
@@ -330,6 +337,7 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
   }
   const state = emptyState()
   const roster = new Map<string, Combatant>()
+  const removed = new Set<string>()
   const profiles = new Map<string, CombatState["tokenProfiles"][string]>()
   const remember = (combatant: Combatant) => {
     if (combatant.tokenId)
@@ -360,6 +368,7 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
           }
           combatant.hp = Math.min(combatant.hp, combatant.maxHp)
           roster.set(combatant.id, combatant)
+          if (combatant.tokenId) removed.delete(combatant.tokenId)
           remember(combatant)
         }
         break
@@ -413,6 +422,8 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         break
       }
       case "remove": {
+        const tokenId = roster.get(op.id)?.tokenId
+        if (tokenId) removed.add(tokenId)
         roster.delete(op.id)
         if (state.turn.combatantId === op.id) state.turn.combatantId = null
         break
@@ -444,6 +455,7 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
     }
   }
   state.combatants = [...roster.values()]
+  state.removedTokenIds = [...removed]
   state.tokenProfiles = Object.fromEntries(profiles)
   if (!state.combatants.length) {
     state.turn.active = false

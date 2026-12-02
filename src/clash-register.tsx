@@ -6,13 +6,14 @@ import {
   emptyView,
   fields,
   titles,
-  parseInput,
+  parseCell,
   watchClash,
   type Row,
   type Field,
   type Edit,
 } from "./clashScene"
 import { submitEdits } from "./clashEdits"
+import { HpSteps } from "./HpSteps"
 import { ClashDamage } from "./ClashDamage"
 import "./clash.css"
 
@@ -38,8 +39,8 @@ function Cell({
     }
     if (draft === null) return
     try {
-      const value = parseInput(field, draft)
-      if (value !== row.values[field]) save([{ id: row.item.id, field, value }])
+      const edit = parseCell(row.item.id, field, draft)
+      if (edit.field !== field || edit.value !== row.values[field]) save([edit])
       setDraft(null)
       setError("")
     } catch (cause) {
@@ -85,6 +86,14 @@ function Cell({
           }
         }}
       />
+      {field === "hp" && (
+        <HpSteps
+          name={row.name}
+          change={delta =>
+            save([{ id: row.item.id, field: delta < 0 ? "damage" : "heal", value: 1 }])
+          }
+        />
+      )}
       {error && <small role="alert">{error}</small>}
     </>
   )
@@ -138,7 +147,7 @@ function Register() {
           if (!cell.trim()) continue
           const target = fields[fields.indexOf(field) + dx]
           if (!row || !target) throw new Error("Блок выходит за границы регистра.")
-          edits.push({ id: row.item.id, field: target, value: parseInput(target, cell) })
+          edits.push(parseCell(row.item.id, target, cell))
         }
       }
       if (edits.length) save(edits)

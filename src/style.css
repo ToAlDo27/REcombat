@@ -286,7 +286,8 @@ a:hover {
   gap: 8px;
   padding: 8px 12px;
 }
-.stats label > span {
+.stats label > span,
+.stats .hp-stat > span {
   display: block;
   font-size: 9px;
   color: var(--muted);
@@ -947,7 +948,8 @@ footer a {
   font-size: 11px;
   padding: 6px 9px;
 }
-.stats label > span {
+.stats label > span,
+.stats .hp-stat > span {
   font-size: 11px;
   margin-bottom: 4px;
 }

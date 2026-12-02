@@ -11,8 +11,10 @@ async function build(snapshot: Snapshot, { base, getBounds }: OverlayTools) {
   const tokens = new Map(snapshot.items.map(item => [item.id, item]))
   const desired: Item[] = []
   const participants = [...snapshot.combatants]
+  const removed = new Set(snapshot.removedTokenIds)
   for (const token of snapshot.items) {
     if (
+      removed.has(token.id) ||
       token.type !== "IMAGE" ||
       !["CHARACTER", "MOUNT"].includes(token.layer) ||
       participants.some(c => c.tokenId === token.id)

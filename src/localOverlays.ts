@@ -1,4 +1,13 @@
+import { sameData } from "./sameData"
 import OBR, { type Item, type BoundingBox } from "@owlbear-rodeo/sdk"
+
+const hostFields = new Set([
+  "id",
+  "type",
+  "createdUserId",
+  "lastModifiedUserId",
+  "lastModified",
+])
 
 interface SceneView {
   sceneKey: string
@@ -119,18 +128,23 @@ export function localOverlays<View extends SceneView>(
     const added = desired.filter(item => !previous.has(item.id))
     if (added.length) await sdk.scene.local.addItems(added)
     if (!isCurrent(revision, snapshot)) return
-    const changed = desired.filter(
-      item =>
-        previous.has(item.id) && comparable(item) !== comparable(previous.get(item.id)!),
-    )
-    if (changed.length)
+    const changed = new Map<string, Partial<Item>>()
+    for (const item of desired) {
+      const current = previous.get(item.id)
+      if (!current) continue
+      const patch = Object.fromEntries(
+        Object.entries(item).filter(
+          ([key, value]) =>
+            !hostFields.has(key) && !sameData(current[key as keyof Item], value),
+        ),
+      )
+      if (Object.keys(patch).length) changed.set(item.id, patch)
+    }
+    if (changed.size)
       await sdk.scene.local.updateItems(
-        changed.map(item => previous.get(item.id)!),
+        [...changed.keys()].map(id => previous.get(id)!),
         drafts => {
-          for (const draft of drafts) {
-            const replacement = next.get(draft.id)
-            if (replacement) Object.assign(draft, replacement)
-          }
+          for (const draft of drafts) Object.assign(draft, changed.get(draft.id))
         },
       )
     const tokenIds = new Set(snapshot.items.map(item => item.id))
@@ -200,10 +214,4 @@ export function localOverlays<View extends SceneView>(
       bounds.clear()
     },
   }
-}
-
-function comparable(item: Item) {
-  return JSON.stringify(item, (key, value: unknown) =>
-    key === "lastModified" || key === "lastModifiedUserId" ? undefined : value,
-  )
 }

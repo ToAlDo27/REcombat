@@ -14,6 +14,7 @@ function fixture(): Snapshot {
     sceneKey: "scene-a",
     opCount: 2,
     tokenProfiles: {},
+    removedTokenIds: [],
     actor: {
       id: "player",
       connectionId: "connection",
@@ -122,7 +123,7 @@ const named = (items: Item[], kind: string) => items.find(i => i.name === "REcom
 describe("local token overlays", () => {
   beforeEach(() => vi.restoreAllMocks())
 
-  it("shows a configured token's HP/AC before combat and keeps it after roster removal", async () => {
+  it("shows a configured token's HP/AC before combat and hides all its badges after roster removal", async () => {
     const state = fixture()
     state.tokenProfiles.one = tokenProfileFromCombatant(state.combatants[0])
     state.combatants = []
@@ -133,6 +134,8 @@ describe("local token overlays", () => {
     await vi.waitFor(() => expect(mock.items()).toHaveLength(6))
     expect((named(mock.items(), "hp-value") as Text).text.plainText).toBe("12/20")
     expect(mock.items()[0].attachedTo).toBe("one")
+    renderer.render({ ...state, removedTokenIds: ["one"] })
+    await vi.waitFor(() => expect(mock.items()).toEqual([]))
     await renderer.destroy()
   })
 

@@ -22,7 +22,13 @@ interface Request {
 
 // The SDK replaces an item's metadata object when updating one of its keys.
 // Route register edits through one background document and re-read on every commit.
-export async function submitEdits(edits: Edit[], view: ClashView) {
+let outgoing = Promise.resolve()
+export function submitEdits(edits: Edit[], view: ClashView) {
+  const result = outgoing.then(() => sendEdits(edits, view))
+  outgoing = result.catch(() => undefined)
+  return result
+}
+async function sendEdits(edits: Edit[], view: ClashView) {
   const target = writer(view)
   if (!view.ready || !target) throw new Error("Сцена недоступна.")
   const id = crypto.randomUUID()
@@ -90,7 +96,9 @@ export function listenForEdits(current: () => ClashView) {
           for (const edit of data.edits) {
             const row = view.rows.find(r => r.item.id === edit.id)
             if (
-              (edit.field !== "damage" && !fields.includes(edit.field)) ||
+              (edit.field !== "damage" &&
+                edit.field !== "heal" &&
+                !fields.includes(edit.field)) ||
               typeof edit.value !== "number"
             )
               throw new Error("Некорректное поле.")
