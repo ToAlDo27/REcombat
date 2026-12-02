@@ -22,6 +22,28 @@ export interface AudioStatus {
   volume: number
   requestId?: string
 }
+const audioStatusListeners = new Set<(status: AudioStatus) => void>()
+let stopAudioStatus: (() => void) | undefined
+
+/** One host subscription per iframe; SDK unsubscribe removes the channel subscription. */
+export function watchAudioStatus(listener: (status: AudioStatus) => void): () => void {
+  audioStatusListeners.add(listener)
+  if (!stopAudioStatus) {
+    stopAudioStatus = OBR.broadcast.onMessage(AUDIO_STATUS, event => {
+      const value = event.data as AudioStatus | undefined
+      if (!value || typeof value.enabled !== "boolean") return
+      for (const callback of [...audioStatusListeners]) callback(value)
+    })
+  }
+  return () => {
+    audioStatusListeners.delete(listener)
+    if (!audioStatusListeners.size) {
+      stopAudioStatus?.()
+      stopAudioStatus = undefined
+    }
+  }
+}
+
 export function normalizeAudio(value: Partial<AudioPreferences>): AudioPreferences {
   return {
     enabled: value.enabled === true,
@@ -67,9 +89,8 @@ export function getAudioStatus(): Promise<AudioStatus | null> {
       unsubscribe()
       resolve(value)
     }
-    const unsubscribe = OBR.broadcast.onMessage(AUDIO_STATUS, event => {
-      const value = event.data as AudioStatus | undefined
-      if (value?.requestId === requestId) finish(value)
+    const unsubscribe = watchAudioStatus(value => {
+      if (value.requestId === requestId) finish(value)
     })
     const timer = setTimeout(() => finish(null), 600)
     void OBR.broadcast

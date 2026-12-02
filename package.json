@@ -1,6 +1,6 @@
 {
   "name": "recombat",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "private": true,
   "type": "module",
   "author": {
@@ -15,7 +15,7 @@
     "test:bridge": "playwright test --config browser-bridge/playwright.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:package": "node --test tests/package/register.mjs",
+    "test:package": "node --test tests/package/register.mjs tests/package/audio.mjs",
     "test:browser": "playwright test",
     "lint": "eslint src tests browser-bridge/src --ext ts,tsx --max-warnings 0",
     "check:release": "node scripts/check-release.mjs"

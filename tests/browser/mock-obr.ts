@@ -43,6 +43,7 @@ const roomMetadataListeners = new Set<Handler<Metadata>>()
 const itemsListeners = new Set<Handler<Item[]>>()
 const readyListeners = new Set<Handler<boolean>>()
 const partyListeners = new Set<Handler<Player[]>>()
+const subscribedChannels = new Set<string>()
 const broadcasts = new Map<
   string,
   Set<Handler<{ data: unknown; connectionId: string }>>
@@ -76,8 +77,7 @@ const childMocks = (): MockRelay[] => {
   const children: MockRelay[] = []
   for (let index = 0; index < window.frames.length; index++) {
     try {
-      const mock = (window.frames[index] as Window & { __obrMock?: MockRelay })
-        .__obrMock
+      const mock = (window.frames[index] as Window & { __obrMock?: MockRelay }).__obrMock
       if (mock) children.push(mock)
     } catch {
       // A cross-origin LSS sheet is not an Owlbear extension client.
@@ -103,9 +103,7 @@ const state = {
   clickContextMenu: async (id: string, itemIds: string[]) => {
     const menu = state.contextMenus.find(menu => menu.id === id)
     if (!menu?.onClick) throw new Error(`Unknown context menu: ${id}`)
-    const items = transport.__obrGetItems
-      ? await transport.__obrGetItems()
-      : state.items
+    const items = transport.__obrGetItems ? await transport.__obrGetItems() : state.items
     await menu.onClick(
       {
         items: clone(items.filter(item => itemIds.includes(item.id))),
@@ -144,8 +142,15 @@ const state = {
     state.ready = ready
     readyListeners.forEach(fn => fn(ready))
   },
-  receiveBroadcast: (channel: string, message: { data: unknown; connectionId: string }) => {
-    broadcasts.get(channel)?.forEach(fn => fn(message))
+  receiveBroadcast: (
+    channel: string,
+    message: { data: unknown; connectionId: string },
+  ) => {
+    if (
+      !(window as Window & { __strictBroadcast?: boolean }).__strictBroadcast ||
+      subscribedChannels.has(channel)
+    )
+      broadcasts.get(channel)?.forEach(fn => fn(message))
     childMocks().forEach(child => child.receiveBroadcast(channel, message))
   },
 }
@@ -325,7 +330,11 @@ const OBR = {
         broadcasts.set(channel, listeners)
       }
       listeners.add(fn)
-      return () => listeners?.delete(fn)
+      subscribedChannels.add(channel)
+      return () => {
+        subscribedChannels.delete(channel)
+        listeners?.delete(fn)
+      }
     },
   },
 }

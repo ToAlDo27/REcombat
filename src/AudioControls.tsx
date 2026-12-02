@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react"
 import OBR from "@owlbear-rodeo/sdk"
 import {
-  AUDIO_STATUS,
   expandAudioPlayer,
   getAudioStatus,
   openAudioPlayer,
   queryAudio,
   readAudio,
   requestAudio,
+  watchAudioStatus,
   type AudioStatus,
 } from "./audio"
 
@@ -21,9 +21,7 @@ export function AudioControls() {
     let dispose: (() => void) | undefined
     OBR.onReady(() => {
       if (!alive) return
-      dispose = OBR.broadcast.onMessage(AUDIO_STATUS, event => {
-        const value = event.data as AudioStatus
-        if (!value || typeof value.enabled !== "boolean") return
+      dispose = watchAudioStatus(value => {
         setStatus(value)
         setPreferences(current => ({ ...current, volume: value.volume }))
       })

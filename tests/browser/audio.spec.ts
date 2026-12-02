@@ -37,7 +37,8 @@ async function audioRoom(page: Page, clash = false) {
         state.peak = 0
       },
     }
-    const target = window as AudioProbe
+    const target = window as AudioProbe & { __strictBroadcast?: boolean }
+    target.__strictBroadcast = true
     target.__audioProbe = state
     const Original = window.AudioContext
     window.AudioContext = class extends Original {
@@ -197,7 +198,19 @@ test("direct audio iframe activation emits real samples and survives closing the
   expect((await probe(action)).contexts).toBe(0)
   expect((await probe(background)).contexts).toBe(0)
 
+  await action.getByLabel("Громкость удара меча").fill("0.65")
+  await expect
+    .poll(() =>
+      audio.evaluate(() =>
+        JSON.parse(
+          localStorage.getItem("com.toaldo27.recombat/audio-preferences") ?? "{}",
+        ),
+      ),
+    )
+    .toMatchObject({ enabled: true, volume: 0.65 })
+  await audio.evaluate(() => (window as AudioProbe).__audioProbe.reset())
   await action.getByRole("button", { name: /^Начать бой/ }).click()
+  await expect.poll(async () => (await probe(audio)).peak).toBeGreaterThan(0.005)
   await expect.poll(async () => (await probe(audio)).strikes).toBe(2)
   // Close the action iframe exactly as Owlbear does. Only the background and
   // audio popover remain; the next turn arrives without any visible panel.
@@ -237,6 +250,13 @@ test("direct audio iframe activation emits real samples and survives closing the
   await page.waitForTimeout(250)
   expect((await probe(audio)).strikes).toBe(3)
   expect((await probe(audio)).peak).toBe(0)
+  await expect(controller.getByRole("button", { name: /Включить звук/ })).toBeVisible()
+  await controller.getByRole("button", { name: /Включить звук/ }).click()
+  await expect(controller.getByRole("button", { name: /Звук включён/ })).toBeVisible()
+  await audio.evaluate(() => (window as AudioProbe).__audioProbe.reset())
+  await controller.getByRole("button", { name: /^Следующий ход/ }).click()
+  await expect.poll(async () => (await probe(audio)).peak).toBeGreaterThan(0.005)
+  expect((await probe(audio)).strikes).toBe(4)
   expect(room.errors).toEqual([])
 })
 
