@@ -37,7 +37,9 @@ test("three players retain simultaneous registrations, additive damage and indep
   await expect(initiative).toHaveValue(/^(?:[1-9]|1\d|20)$/)
   const rolled = await initiative.inputValue()
   for (const player of [p1, p2])
-    await expect(player.getByLabel("Инициатива Эльф", { exact: true })).toHaveValue(rolled)
+    await expect(player.getByLabel("Инициатива Эльф", { exact: true })).toHaveValue(
+      rolled,
+    )
   await gm.getByRole("button", { name: /^Начать бой/ }).click()
   await expect(gm.getByRole("button", { name: /^Следующий ход/ })).toBeEnabled()
   await gm.getByRole("button", { name: /^Следующий ход/ }).click()
@@ -88,5 +90,52 @@ test("combat register fits a 400px viewport and retains keyboard editing", async
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true)
   await page.screenshot({ path: "test-results/recombat-400px.png", fullPage: true })
+  expect(scene.errors).toEqual([])
+})
+
+test("simultaneous signed HP edits accumulate and an unfinished input survives remote changes", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  const gm = await scene.page(context, "Мастер", "GM")
+  const player = await scene.page(context, "Игрок", "PLAYER")
+  await add(gm, "Защитник")
+  await add(player, "Разведчик")
+  await expect(rows(player)).toHaveCount(2)
+  await Promise.all([
+    edit(gm, "Максимум ХП Защитник", "40"),
+    edit(player, "Максимум ХП Разведчик", "40"),
+  ])
+  await Promise.all([edit(gm, "ХП Защитник", "30"), edit(player, "ХП Разведчик", "25")])
+  for (const page of [gm, player]) {
+    await expect(page.getByLabel("ХП Защитник", { exact: true })).toHaveValue("30")
+    await expect(page.getByLabel("ХП Разведчик", { exact: true })).toHaveValue("25")
+  }
+  await Promise.all([edit(gm, "ХП Разведчик", "17"), edit(player, "ХП Разведчик", "19")])
+  for (const page of [gm, player])
+    await expect(page.locator(".sync")).toHaveText("● Сохранено")
+  const scoutHp = gm.getByLabel("ХП Разведчик", { exact: true })
+  await expect(scoutHp).toHaveValue(/^(17|19)$/)
+  const finalScoutHp = await scoutHp.inputValue()
+  await expect(player.getByLabel("ХП Разведчик", { exact: true })).toHaveValue(
+    finalScoutHp,
+  )
+
+  await Promise.all([edit(gm, "ХП Защитник", "−5"), edit(player, "ХП Защитник", "+3")])
+  await expect(gm.getByLabel("ХП Защитник", { exact: true })).toHaveValue("28")
+  await expect(player.getByLabel("ХП Защитник", { exact: true })).toHaveValue("28")
+
+  const draft = player.getByLabel("Инициатива Защитник", { exact: true })
+  await draft.fill("17")
+  await edit(gm, "КЗ Защитник", "18")
+  await expect(draft).toHaveValue("17")
+  await draft.press("Enter")
+  await expect(gm.getByLabel("Инициатива Защитник", { exact: true })).toHaveValue("17")
+  await Promise.all([gm.reload(), player.reload()])
+  await expect(gm.getByLabel("ХП Защитник", { exact: true })).toHaveValue("28")
+  await expect(player.getByLabel("Инициатива Защитник", { exact: true })).toHaveValue(
+    "17",
+  )
+  scene.assertAtomicWrites()
   expect(scene.errors).toEqual([])
 })

@@ -43,10 +43,28 @@ test("a prepared token retains its LSS link, stats and initiative through adding
     }
   })
   const scene = new SharedScene()
-  scene.items = [{ ...structuredClone(token), metadata: { [PROFILE_KEY]: {
-    schema: 1, name: "Волк", hp: 10, maxHp: 10, ac: 10, bonus: 0, faction: "pc", initiative: null,
-    lss: { url: "https://longstoryshort.app/characters/digital/wolf-lss/", characterId: "wolf-lss", sync: true }
-  }} }]
+  scene.items = [
+    {
+      ...structuredClone(token),
+      metadata: {
+        [PROFILE_KEY]: {
+          schema: 1,
+          name: "Волк",
+          hp: 10,
+          maxHp: 10,
+          ac: 10,
+          bonus: 0,
+          faction: "pc",
+          initiative: null,
+          lss: {
+            url: "https://longstoryshort.app/characters/digital/wolf-lss/",
+            characterId: "wolf-lss",
+            sync: true,
+          },
+        },
+      },
+    },
+  ]
   const page = await scene.page(context, "Мастер", "GM")
   await page.setViewportSize({ width: 400, height: 1100 })
   await page.evaluate(async () => {
@@ -116,6 +134,7 @@ test("a prepared token retains its LSS link, stats and initiative through adding
     rows(page).getByRole("link", { name: "Лист LSS ↗", exact: true }),
   ).toHaveCount(0)
 
+  await rows(page).getByLabel("Параметры Северный волк", { exact: true }).click()
   await rows(page).getByRole("button", { name: "Данные токена", exact: true }).click()
   await form.getByLabel("Бонус инициативы", { exact: true }).fill("5")
   await form.getByRole("button", { name: "Сохранить карточку", exact: true }).click()
@@ -129,7 +148,9 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await page.getByLabel("Отметить Северный волк для урона").check()
   await page.getByLabel("Урон", { exact: true }).fill("8")
   await page.getByRole("button", { name: /По отметкам/ }).click()
-  await expect(page.getByLabel("Временные ХП Северный волк", { exact: true })).toHaveValue("0")
+  await expect(
+    page.getByLabel("Временные ХП Северный волк", { exact: true }),
+  ).toHaveValue("0")
   await expect(page.getByLabel("ХП Северный волк", { exact: true })).toHaveValue("20")
   await rows(page)
     .getByRole("button", { name: "Удалить Северный волк", exact: true })
@@ -139,7 +160,12 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await expect
     .poll(() => scene.items[0].metadata[PROFILE_KEY])
     .toMatchObject({ hp: 20, initiative: 21, bonus: 5 })
-  const badges = () => page.evaluate(() => (window as MockWindow).__obrMock.local.filter(i => i.attachedTo === "prepared-wolf"))
+  const badges = () =>
+    page.evaluate(() =>
+      (window as MockWindow).__obrMock.local.filter(
+        i => i.attachedTo === "prepared-wolf",
+      ),
+    )
   await expect.poll(badges).toHaveLength(0)
   await page.getByRole("button", { name: "Настроить токен Волк", exact: true }).click()
   await expect(form.getByLabel("Текущие ХП", { exact: true })).toHaveValue("20")
@@ -156,7 +182,9 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await expect
     .poll(() => scene.items[0].metadata[PROFILE_KEY])
     .toMatchObject({ hp: 20, initiative: 24 })
-  await expect.poll(async () => (await badges()).filter(i => i.name.endsWith("hp-value"))).toHaveLength(1)
+  await expect
+    .poll(async () => (await badges()).filter(i => i.name.endsWith("hp-value")))
+    .toHaveLength(1)
   scene.items = []
   await page.evaluate(() => (window as MockWindow).__obrMock.receiveItems([]))
   await expect(rows(page)).toHaveCount(0)

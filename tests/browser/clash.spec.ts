@@ -155,3 +155,24 @@ test("damage spends each target's temporary HP before base HP, including concurr
   await expect(cell("ХП Рыцарь")).toHaveValue("0")
   expect(scene.errors).toEqual([])
 })
+
+test("two Clash clients can apply signed HP changes to the same token concurrently", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [token("one", "Рыцарь", 18)]
+  const gm = await scene.page(context, "Ведущий", "GM", "/clash.html")
+  const player = await scene.page(context, "Игрок", "PLAYER", "/clash.html")
+  const map = await scene.page(context, "Ведущий", "GM", "/clash-background.html")
+  await expect(gm.getByLabel("ХП Рыцарь", { exact: true })).toHaveValue("10")
+  await expect(player.getByLabel("ХП Рыцарь", { exact: true })).toHaveValue("10")
+  await Promise.all([edit(gm, "ХП Рыцарь", "−2"), edit(player, "ХП Рыцарь", "+3")])
+  await expect(gm.getByLabel("ХП Рыцарь", { exact: true })).toHaveValue("11")
+  await expect(player.getByLabel("ХП Рыцарь", { exact: true })).toHaveValue("11")
+  await expect
+    .poll(async () => ((await badge(map, "hp-value")) as Text)?.text.plainText)
+    .toBe("11/20")
+  await player.reload()
+  await expect(player.getByLabel("ХП Рыцарь", { exact: true })).toHaveValue("11")
+  expect(scene.errors).toEqual([])
+})

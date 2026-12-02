@@ -159,6 +159,10 @@ export async function add(page: Page, name: string) {
 
 export async function edit(page: Page, label: string, value: string) {
   const input = page.getByLabel(label, { exact: true })
+  if (!(await input.isVisible())) {
+    const card = input.locator("xpath=ancestor::article")
+    await card.locator("summary").click()
+  }
   await input.fill(value)
   await input.press("Enter")
 }

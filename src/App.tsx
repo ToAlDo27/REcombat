@@ -1,4 +1,3 @@
-import { HpSteps } from "./HpSteps"
 import { DamageForm } from "./DamageForm"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import OBR from "@owlbear-rodeo/sdk"
@@ -164,66 +163,17 @@ function CombatantCard({
               aria-label={"Отметить " + c.name + " для урона"}
               onChange={toggleMark}
             />
-            <span>Цель</span>
+            <span className="visually-hidden">Цель для урона</span>
           </label>
         )}
-        <Field
-          text
-          label={`Имя ${c.name}`}
-          value={c.name}
-          save={value => patch("name", value)}
-          disabled={!editable}
-        />
-        <label className="faction-control">
-          <span>Тип</span>
-          <select
-            aria-label={`Тип ${c.name}`}
-            value={c.faction}
-            disabled={!editable}
-            onChange={event =>
-              perform(
-                store.dispatch({
-                  kind: "patch",
-                  id: c.id,
-                  patch: { faction: event.target.value as "pc" | "npc" },
-                }),
-              )
-            }
-          >
-            <option value="pc">Персонаж</option>
-            <option value="npc">NPC</option>
-          </select>
-        </label>
-        {c.tokenId && (
-          <button
-            className="token-open"
-            aria-label="Данные токена"
-            onClick={() => editToken(c.tokenId!)}
-          >
-            Карточка
-          </button>
-        )}
-        {active && <span className="turn-label">ХОД</span>}
-        <button
-          className="delete"
-          disabled={!editable}
-          aria-label={`Удалить ${c.name}`}
-          onClick={() => setConfirmRemove(!confirmRemove)}
-        >
-          Убрать
-        </button>
-      </div>
-      {confirmRemove && (
-        <div className="confirm">
-          <span>Убрать из боя?</span>
-          <button onClick={() => perform(store.dispatch({ kind: "remove", id: c.id }))}>
-            Убрать
-          </button>
-          <button onClick={() => setConfirmRemove(false)}>Отмена</button>
+        <div className="combatant-identity">
+          <strong title={c.name}>{c.name}</strong>
+          <span>{c.faction === "pc" ? "Персонаж" : "NPC"}</span>
         </div>
-      )}
+        {active && <span className="turn-label">ХОД</span>}
+      </div>
       <div className="stats">
-        <label className="initiative-stat">
+        <div className="initiative-stat">
           <span>Инициатива</span>
           <div className="input-action">
             <Field
@@ -234,24 +184,16 @@ function CombatantCard({
               disabled={!editable}
             />
             <button
+              type="button"
               title="Бросить инициативу"
               aria-label={`Бросить инициативу ${c.name}`}
               disabled={!editable}
               onClick={() => perform(store.roll(c.id))}
             >
-              Бросок
+              Бросить
             </button>
           </div>
-        </label>
-        <label className="bonus-stat">
-          <span>Бонус</span>
-          <Field
-            label={`Бонус ${c.name}`}
-            value={c.bonus}
-            save={value => patch("bonus", value)}
-            disabled={!editable}
-          />
-        </label>
+        </div>
         {hidden ? (
           <div className="hidden-stats">Показатели скрыты</div>
         ) : (
@@ -273,21 +215,7 @@ function CombatantCard({
                   disabled={!editable}
                 />
               </div>
-              <HpSteps
-                name={c.name}
-                disabled={!editable}
-                change={delta => perform(store.dispatch({ kind: "hp", id: c.id, delta }))}
-              />
             </div>
-            <label className="temp-stat">
-              <span>Временные ХП</span>
-              <Field
-                label={`Временные ХП ${c.name}`}
-                value={c.tempHp ?? 0}
-                save={value => patch("tempHp", value)}
-                disabled={!editable}
-              />
-            </label>
             <label className="ac-stat">
               <span title="Класс защиты">КЗ</span>
               <Field
@@ -300,17 +228,112 @@ function CombatantCard({
           </>
         )}
       </div>
+      {!hidden && (
+        <div className="health-display">
+          <div
+            className="hp-bar"
+            role="progressbar"
+            aria-label={`Здоровье ${c.name}`}
+            aria-valuemin={0}
+            aria-valuemax={c.maxHp}
+            aria-valuenow={c.hp}
+          >
+            <i style={{ width: `${Math.min(100, (c.hp / c.maxHp) * 100)}%` }} />
+          </div>
+          {(c.tempHp ?? 0) > 0 && <span>Временные ХП +{c.tempHp}</span>}
+        </div>
+      )}
       {c.lastRoll && (
         <small className="roll-result">
           d{c.lastRoll.sides} · {c.lastRoll.natural} {c.bonus >= 0 ? "+" : "−"}{" "}
           {Math.abs(c.bonus)}
         </small>
       )}
-      {!hidden && (
-        <div className="hp-bar">
-          <i style={{ width: `${Math.min(100, (c.hp / c.maxHp) * 100)}%` }} />
+      <details className="combatant-details">
+        <summary aria-label={`Параметры ${c.name}`}>Параметры участника</summary>
+        <div className="combatant-details-content">
+          <label>
+            Имя
+            <Field
+              text
+              label={`Имя ${c.name}`}
+              value={c.name}
+              save={value => patch("name", value)}
+              disabled={!editable}
+            />
+          </label>
+          <label>
+            Тип
+            <select
+              aria-label={`Тип ${c.name}`}
+              value={c.faction}
+              disabled={!editable}
+              onChange={event =>
+                perform(
+                  store.dispatch({
+                    kind: "patch",
+                    id: c.id,
+                    patch: { faction: event.target.value as "pc" | "npc" },
+                  }),
+                )
+              }
+            >
+              <option value="pc">Персонаж</option>
+              <option value="npc">NPC</option>
+            </select>
+          </label>
+          <label>
+            Бонус инициативы
+            <Field
+              label={`Бонус ${c.name}`}
+              value={c.bonus}
+              save={value => patch("bonus", value)}
+              disabled={!editable}
+            />
+          </label>
+          {!hidden && (
+            <label>
+              Временные ХП
+              <Field
+                label={`Временные ХП ${c.name}`}
+                value={c.tempHp ?? 0}
+                save={value => patch("tempHp", value)}
+                disabled={!editable}
+              />
+            </label>
+          )}
+          <div className="combatant-detail-actions">
+            {c.tokenId && (
+              <button
+                type="button"
+                aria-label="Данные токена"
+                onClick={() => editToken(c.tokenId!)}
+              >
+                Карточка токена
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!editable}
+              aria-label={`Удалить ${c.name}`}
+              onClick={() => setConfirmRemove(!confirmRemove)}
+            >
+              Убрать из боя
+            </button>
+          </div>
+          {confirmRemove && (
+            <div className="confirm">
+              <span>Убрать из боя?</span>
+              <button
+                onClick={() => perform(store.dispatch({ kind: "remove", id: c.id }))}
+              >
+                Убрать
+              </button>
+              <button onClick={() => setConfirmRemove(false)}>Отмена</button>
+            </div>
+          )}
         </div>
-      )}
+      </details>
     </article>
   )
 }

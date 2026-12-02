@@ -13,7 +13,6 @@ import {
   type Edit,
 } from "./clashScene"
 import { submitEdits } from "./clashEdits"
-import { HpSteps } from "./HpSteps"
 import { ClashDamage } from "./ClashDamage"
 import "./clash.css"
 
@@ -86,14 +85,6 @@ function Cell({
           }
         }}
       />
-      {field === "hp" && (
-        <HpSteps
-          name={row.name}
-          change={delta =>
-            save([{ id: row.item.id, field: delta < 0 ? "damage" : "heal", value: 1 }])
-          }
-        />
-      )}
       {error && <small role="alert">{error}</small>}
     </>
   )
