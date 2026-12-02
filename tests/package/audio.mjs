@@ -183,7 +183,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
       ),
     )
     .toMatchObject({ enabled: true, volume: 0.65 })
-  await page.waitForTimeout(500)
+  await page.waitForTimeout(850)
   const beforeStart = await audioFrame.evaluate(() => window.__audioProbe.strikes)
   await audioFrame.evaluate(() => window.__audioProbe.reset())
   await action.getByRole("button", { name: /Начать бой/ }).click()
@@ -193,7 +193,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect.poll(peak).toBeGreaterThan(0.005)
   assert.ok(
     Math.abs(
-      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 1.2,
+      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 1.6,
     ) < 0.01,
   )
 
@@ -205,7 +205,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect(
     action.getByRole("button", { name: "Звук включён", exact: true }),
   ).toBeVisible()
-  await page.waitForTimeout(1350)
+  await page.waitForTimeout(1750)
   const beforeNext = await audioFrame.evaluate(() => window.__audioProbe.strikes)
   await audioFrame.evaluate(() => window.__audioProbe.reset())
   await action.getByRole("button", { name: /Следующий ход/ }).click()
@@ -215,7 +215,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect.poll(peak).toBeGreaterThan(0.005)
   assert.ok(
     Math.abs(
-      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.48,
+      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.72,
     ) < 0.01,
   )
   await expect(action.locator(".sync")).toHaveText("● Сохранено")
@@ -238,7 +238,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
     active: true,
     expectedEventId: last.idempotencyId,
   }
-  await page.waitForTimeout(500)
+  await page.waitForTimeout(850)
   const beforeRemote = await audioFrame.evaluate(() => window.__audioProbe.strikes)
   await audioFrame.evaluate(() => window.__audioProbe.reset())
   await page.evaluate(

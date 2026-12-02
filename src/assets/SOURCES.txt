@@ -3,12 +3,14 @@ REcombat combat sound effects
 Both files are edited mixes based on CC0 recordings; they are not original field recordings.
 
 combat-start.mp3: excerpt of "Taiko Drumloop 001 (120)" by Xinematix,
-pitched and mixed with an excerpt of "metal_clang_02.wav" by Department64.
+pitched and mixed with excerpts of "metal_clang_02.wav" by Department64
+and "war horn.wav" by adharca.
 https://freesound.org/people/Xinematix/sounds/491277/
 https://freesound.org/people/Department64/sounds/95270/
+https://freesound.org/people/adharca/sounds/539956/
 
-turn-sword.mp3: edited excerpt of "Sword Clash" by loudernoises.
-https://freesound.org/people/loudernoises/sounds/334169/
+turn-sword.mp3: edited excerpt of "Sword_Clash (33).wav" by JohnBuhr.
+https://freesound.org/people/JohnBuhr/sounds/326807/
 
 These source recordings are dedicated to the public domain under CC0 1.0:
 https://creativecommons.org/publicdomain/zero/1.0/
