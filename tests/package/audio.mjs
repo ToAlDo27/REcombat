@@ -263,7 +263,8 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await page.reload()
   await expect(action.getByRole("button", { name: "Включить звук" })).toBeVisible()
   await action.getByRole("button", { name: "Включить звук" }).click()
-  await expect(action.getByRole("button", { name: /Начало боя/ })).toBeEnabled()
+  await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()
+  await expect(action.getByRole("button", { name: "Включить звук" })).toHaveCount(0)
   const reloadedAudio = page.frames().find(frame => frame.name() === "recombat-audio")
   assert.ok(reloadedAudio)
   await expect

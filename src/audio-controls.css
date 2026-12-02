@@ -7,8 +7,7 @@
   color: #eeeae2;
 }
 .audio-topline,
-.audio-volume,
-.audio-previews {
+.audio-volume {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -37,12 +36,6 @@
   flex: 1;
   min-width: 0;
   accent-color: #d7c8a9;
-}
-.audio-previews {
-  margin-top: 8px;
-}
-.audio-previews button {
-  flex: 1;
 }
 .audio-controls-box [role="alert"] {
   margin: 5px 0 0;

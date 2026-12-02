@@ -38,7 +38,6 @@ export function startAudioService(clash = false) {
       command?: string
       enabled?: boolean
       volume?: number
-      cue?: string
     }
     if (!data || typeof data !== "object") return
     if (data.command === "status") {
@@ -56,8 +55,6 @@ export function startAudioService(clash = false) {
           activate: data.enabled && !status.unlocked,
         })
       publish()
-    } else if (data.command === "preview" && ready) {
-      send({ type: "preview", cue: data.cue })
     }
   })
   return {

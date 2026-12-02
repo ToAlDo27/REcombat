@@ -46,13 +46,6 @@ export function AudioControls() {
       { destination: "LOCAL" },
     )
   }
-  const preview = (cue: "start" | "turn") => {
-    void OBR.broadcast.sendMessage(
-      AUDIO_CONTROL,
-      { command: "preview", cue },
-      { destination: "LOCAL" },
-    )
-  }
   const playing = status.enabled && status.unlocked
   return (
     <section className="audio-controls-box" aria-label="Звуки боя">
@@ -85,14 +78,6 @@ export function AudioControls() {
           onChange={event => configure(status.enabled, Number(event.target.value))}
         />
       </label>
-      <div className="audio-previews" aria-label="Прослушать сигналы">
-        <button className="quiet" disabled={!playing} onClick={() => preview("start")}>
-          ▶ Начало боя
-        </button>
-        <button className="quiet" disabled={!playing} onClick={() => preview("turn")}>
-          ▶ Смена хода
-        </button>
-      </div>
       {status.error && status.enabled && !status.unlocked && (
         <p role="alert">{status.error}</p>
       )}

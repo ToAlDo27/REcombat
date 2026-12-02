@@ -51,8 +51,6 @@ window.addEventListener("message", event => {
     if (key === lastTurn) return
     lastTurn = key
     if (preferences.enabled) sound.play(data.cue === "start" ? "start" : "turn")
-  } else if (message?.type === "preview" && preferences.enabled) {
-    sound.play(message.cue === "start" ? "start" : "turn")
   }
 })
 window.addEventListener(
