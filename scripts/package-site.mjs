@@ -10,6 +10,7 @@ try {
   /* Local preview before the first commit. */
 }
 copyFileSync("LICENSE", "dist/LICENSE.txt")
+copyFileSync("src/assets/SOURCES.txt", "dist/SOUND_SOURCES.txt")
 const dependencies = [
   "@owlbear-rodeo/sdk",
   "events",

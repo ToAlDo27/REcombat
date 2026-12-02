@@ -1,5 +1,9 @@
-/** Original combat cues synthesized locally without audio downloads. */
+/** Local, pre-produced combat cues; the visible audio widget owns playback. */
 export type CombatSound = "start" | "turn"
+const soundUrls: Record<CombatSound, URL> = {
+  start: new URL("./assets/combat-start.mp3", import.meta.url),
+  turn: new URL("./assets/turn-sword.mp3", import.meta.url),
+}
 
 export class SwordSound {
   private context?: AudioContext
@@ -7,6 +11,7 @@ export class SwordSound {
   private volume = 0.45
   private muted = false
   private enabled = false
+  private buffers?: Record<CombatSound, AudioBuffer>
   onStateChange?: () => void
 
   get isRunning(): boolean {
@@ -47,6 +52,22 @@ export class SwordSound {
     }
     if (this.context.state !== "running")
       throw new Error("Нажмите кнопку звука ещё раз, чтобы разрешить воспроизведение")
+    if (!this.buffers) {
+      try {
+        const context = this.context
+        const load = async (cue: CombatSound) => {
+          const response = await fetch(soundUrls[cue])
+          if (!response.ok) throw new Error("Sound file unavailable")
+          return context.decodeAudioData(await response.arrayBuffer())
+        }
+        const [start, turn] = await Promise.all([load("start"), load("turn")])
+        this.buffers = { start, turn }
+      } catch {
+        throw new Error(
+          "Не удалось загрузить звуки. Проверьте соединение и попробуйте снова.",
+        )
+      }
+    }
     this.enabled = true
   }
 
@@ -78,83 +99,13 @@ export class SwordSound {
       this.volume === 0
     )
       return
-    const now = context.currentTime
-    const opening = cue === "start"
-    const duration = opening ? 0.85 : 0.46
-    const buffer = context.createBuffer(
-      1,
-      Math.ceil(context.sampleRate * duration),
-      context.sampleRate,
-    )
-    const samples = buffer.getChannelData(0)
-    for (let index = 0; index < samples.length; index++) {
-      const time = index / context.sampleRate
-      // The opening cue has two closely spaced impacts; turns use a single tap.
-      const envelope =
-        Math.exp(-time * 32) +
-        (opening && time >= 0.19 ? 0.8 * Math.exp(-(time - 0.19) * 25) : 0)
-      samples[index] = (Math.random() * 2 - 1) * envelope
-    }
-    const noise = context.createBufferSource()
-    noise.buffer = buffer
-    const filter = context.createBiquadFilter()
-    filter.type = "highpass"
-    filter.frequency.value = opening ? 1400 : 2100
-    const impact = context.createGain()
-    impact.gain.setValueAtTime(0.42, now)
-    impact.gain.exponentialRampToValueAtTime(0.001, now + 0.15)
-    if (opening) {
-      impact.gain.setValueAtTime(0.3, now + 0.19)
-      impact.gain.exponentialRampToValueAtTime(0.001, now + 0.4)
-    }
-    noise.connect(filter)
-    filter.connect(impact)
-    impact.connect(master)
-    noise.onended = () => {
-      noise.disconnect()
-      filter.disconnect()
-      impact.disconnect()
-    }
-    noise.start(now)
-    noise.stop(now + duration)
-
-    const partials = opening
-      ? [
-          [520, 0.17, 0.55],
-          [783, 0.11, 0.46],
-          [1267, 0.08, 0.39],
-          [2063, 0.045, 0.29],
-        ]
-      : [
-          [970, 0.21, 0.36],
-          [1603, 0.13, 0.29],
-          [2471, 0.08, 0.23],
-          [3833, 0.045, 0.17],
-        ]
-    for (const [frequency, strength, decay] of partials) {
-      const tone = context.createOscillator()
-      const envelope = context.createGain()
-      tone.type = "sine"
-      tone.frequency.setValueAtTime(frequency * 1.03, now)
-      tone.frequency.exponentialRampToValueAtTime(frequency, now + 0.035)
-      envelope.gain.setValueAtTime(0.0001, now)
-      envelope.gain.exponentialRampToValueAtTime(strength, now + 0.003)
-      if (opening) {
-        // A second metal ring gives the opening cue a distinct rhythm.
-        envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
-        envelope.gain.setValueAtTime(0.0001, now + 0.19)
-        envelope.gain.exponentialRampToValueAtTime(strength * 0.8, now + 0.193)
-        envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.19 + decay)
-      } else envelope.gain.exponentialRampToValueAtTime(0.0001, now + decay)
-      tone.connect(envelope)
-      envelope.connect(master)
-      tone.onended = () => {
-        tone.disconnect()
-        envelope.disconnect()
-      }
-      tone.start(now)
-      tone.stop(now + duration)
-    }
+    const buffer = this.buffers?.[cue]
+    if (!buffer) return
+    const source = context.createBufferSource()
+    source.buffer = buffer
+    source.connect(master)
+    source.onended = () => source.disconnect()
+    source.start()
   }
 
   async destroy(): Promise<void> {

@@ -193,7 +193,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect.poll(peak).toBeGreaterThan(0.005)
   assert.ok(
     Math.abs(
-      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.85,
+      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 1.2,
     ) < 0.01,
   )
 
@@ -205,7 +205,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect(
     action.getByRole("button", { name: "Звук включён", exact: true }),
   ).toBeVisible()
-  await page.waitForTimeout(950)
+  await page.waitForTimeout(1350)
   const beforeNext = await audioFrame.evaluate(() => window.__audioProbe.strikes)
   await audioFrame.evaluate(() => window.__audioProbe.reset())
   await action.getByRole("button", { name: /Следующий ход/ }).click()
@@ -215,7 +215,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect.poll(peak).toBeGreaterThan(0.005)
   assert.ok(
     Math.abs(
-      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.46,
+      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.48,
     ) < 0.01,
   )
   await expect(action.locator(".sync")).toHaveText("● Сохранено")

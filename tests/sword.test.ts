@@ -30,6 +30,7 @@ function audioMock(staysSuspended = false) {
     createBufferSource: vi.fn(node),
     createBiquadFilter: vi.fn(node),
     createOscillator: vi.fn(node),
+    decodeAudioData: vi.fn(async () => ({ duration: 0.48 })),
     resume: vi.fn(async () => {
       if (!staysSuspended) context.state = "running"
     }),
@@ -38,10 +39,14 @@ function audioMock(staysSuspended = false) {
     }),
   }
   vi.stubGlobal("window", { AudioContext: vi.fn(() => context) })
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })),
+  )
   return { context, master }
 }
 
-describe("synthesized sword strike", () => {
+describe("combat sound playback", () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it("requires activation, respects mute/volume, and closes its audio context", async () => {
@@ -54,7 +59,7 @@ describe("synthesized sword strike", () => {
     expect(master.gain.setValueAtTime).toHaveBeenLastCalledWith(1, 1)
     sound.play()
     expect(context.createBufferSource).toHaveBeenCalledTimes(1)
-    expect(context.createOscillator).toHaveBeenCalledTimes(4)
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(2)
     sound.mute(true)
     sound.play()
     expect(context.createBufferSource).toHaveBeenCalledTimes(1)
@@ -67,6 +72,18 @@ describe("synthesized sword strike", () => {
     expect(context.close).toHaveBeenCalledOnce()
     sound.play()
     expect(context.createBufferSource).toHaveBeenCalledTimes(1)
+  })
+
+  it("reports a sound file loading failure", async () => {
+    audioMock()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false })),
+    )
+    const sound = new SwordSound()
+    await expect(sound.enable()).rejects.toThrow("Не удалось загрузить звуки")
+    expect(sound.isRunning).toBe(false)
+    await sound.destroy()
   })
 
   it("reports browser activation failures without playing a strike", async () => {
