@@ -156,13 +156,16 @@ function CombatantCard({
     >
       <div className="combatant-top">
         {!hidden && editable && (
-          <input
-            className="damage-target"
-            type="checkbox"
-            checked={marked}
-            aria-label={"Отметить " + c.name + " для урона"}
-            onChange={toggleMark}
-          />
+          <label className="target-toggle">
+            <input
+              className="damage-target"
+              type="checkbox"
+              checked={marked}
+              aria-label={"Отметить " + c.name + " для урона"}
+              onChange={toggleMark}
+            />
+            <span>Цель</span>
+          </label>
         )}
         <Field
           text
@@ -171,23 +174,26 @@ function CombatantCard({
           save={value => patch("name", value)}
           disabled={!editable}
         />
-        <select
-          aria-label={`Тип ${c.name}`}
-          value={c.faction}
-          disabled={!editable}
-          onChange={event =>
-            perform(
-              store.dispatch({
-                kind: "patch",
-                id: c.id,
-                patch: { faction: event.target.value as "pc" | "npc" },
-              }),
-            )
-          }
-        >
-          <option value="pc">Персонаж</option>
-          <option value="npc">NPC</option>
-        </select>
+        <label className="faction-control">
+          <span>Тип</span>
+          <select
+            aria-label={`Тип ${c.name}`}
+            value={c.faction}
+            disabled={!editable}
+            onChange={event =>
+              perform(
+                store.dispatch({
+                  kind: "patch",
+                  id: c.id,
+                  patch: { faction: event.target.value as "pc" | "npc" },
+                }),
+              )
+            }
+          >
+            <option value="pc">Персонаж</option>
+            <option value="npc">NPC</option>
+          </select>
+        </label>
         {c.tokenId && (
           <button
             className="token-open"
@@ -199,12 +205,12 @@ function CombatantCard({
         )}
         {active && <span className="turn-label">ХОД</span>}
         <button
-          className="icon-button delete"
+          className="delete"
           disabled={!editable}
           aria-label={`Удалить ${c.name}`}
           onClick={() => setConfirmRemove(!confirmRemove)}
         >
-          ×
+          Убрать
         </button>
       </div>
       {confirmRemove && (
@@ -233,7 +239,7 @@ function CombatantCard({
               disabled={!editable}
               onClick={() => perform(store.roll(c.id))}
             >
-              ⚄
+              Бросок
             </button>
           </div>
         </label>
@@ -251,7 +257,7 @@ function CombatantCard({
         ) : (
           <>
             <div className="hp-stat">
-              <span>ХП / макс.</span>
+              <span>ХП · текущие / максимум</span>
               <div className="hp-inputs">
                 <Field
                   label={`ХП ${c.name}`}
@@ -273,8 +279,8 @@ function CombatantCard({
                 change={delta => perform(store.dispatch({ kind: "hp", id: c.id, delta }))}
               />
             </div>
-            <label>
-              <span>Врем. ХП</span>
+            <label className="temp-stat">
+              <span>Временные ХП</span>
               <Field
                 label={`Временные ХП ${c.name}`}
                 value={c.tempHp ?? 0}
@@ -283,7 +289,7 @@ function CombatantCard({
               />
             </label>
             <label className="ac-stat">
-              <span>КЗ</span>
+              <span title="Класс защиты">КЗ</span>
               <Field
                 label={`КЗ ${c.name}`}
                 value={c.ac}
@@ -530,7 +536,7 @@ function Combat() {
                     title="Предыдущий ход"
                     onClick={() => perform(store.advance(-1))}
                   >
-                    ←
+                    Предыдущий
                   </button>
                   <button
                     className="primary"
@@ -579,7 +585,7 @@ function Combat() {
                   )
                 }
               >
-                ⚄ Бросить всем
+                Бросить инициативу всем
               </button>
             </div>
             {roster.length ? (
@@ -631,7 +637,8 @@ function Combat() {
               }}
             />
           )}
-          <section className="add-panel">
+          <section className="add-panel" aria-label="Добавление участников">
+            <h2>Добавить участника</h2>
             <div className="add-buttons">
               <button
                 onClick={() =>
@@ -709,13 +716,16 @@ function Combat() {
                 }
               }}
             >
-              <input
-                aria-label="Имя участника"
-                placeholder="Имя участника без токена"
-                maxLength={200}
-                value={name}
-                onChange={event => setName(event.target.value)}
-              />
+              <label className="manual-name">
+                <span>Участник без токена</span>
+                <input
+                  aria-label="Имя участника"
+                  placeholder="Имя участника без токена"
+                  maxLength={200}
+                  value={name}
+                  onChange={event => setName(event.target.value)}
+                />
+              </label>
               <button type="submit" disabled={!name.trim()}>
                 Добавить
               </button>

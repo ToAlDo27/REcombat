@@ -1,10 +1,10 @@
 :root {
   font:
-    14px/1.45 Roboto,
-    "Segoe UI",
+    14px/1.45 "Segoe UI",
+    system-ui,
     sans-serif;
   color: #eef1f7;
-  background: #11151d;
+  background: #191a1b;
   color-scheme: dark;
 }
 * {
@@ -47,7 +47,7 @@ th,
 td {
   text-align: center;
   padding: 5px 2px;
-  border-bottom: 1px solid #454653;
+  border-bottom: 1px solid #414342;
 }
 th:first-child {
   text-align: left;
@@ -76,14 +76,14 @@ input:not([type="range"]):not([type="checkbox"]) {
   text-align: center;
   border: 1px solid #5b5e69;
   border-radius: 4px;
-  background: #282c36;
+  background: #252627;
   color: white;
   font: inherit;
   min-width: 0;
 }
 input:focus-visible,
 button:focus-visible {
-  outline: 2px solid #ffd478;
+  outline: 2px solid #d4c6a9;
   outline-offset: 1px;
 }
 input[aria-invalid="true"] {
@@ -103,19 +103,19 @@ small {
 }
 .audio-controls input {
   width: 85px;
-  accent-color: #e8bc69;
+  accent-color: #d4c6a9;
 }
 button {
-  border: 1px solid #716955;
-  background: #323136;
-  color: #ffe1a3;
+  border: 1px solid #5b5c58;
+  background: #292b2a;
+  color: #f1eee8;
   border-radius: 5px;
   padding: 7px 10px;
   cursor: pointer;
 }
 .damage-target {
   vertical-align: middle;
-  accent-color: #e8bc69;
+  accent-color: #d4c6a9;
   margin: 0 4px 0 0;
 }
 .damage-panel {
@@ -143,4 +143,18 @@ button {
 }
 .audio-controls input {
   width: 80px;
+}
+
+.volume-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #d4d2cb;
+  font-size: 12px;
+}
+.clash-register th {
+  overflow-wrap: anywhere;
+}
+.clash-register .audio-controls button {
+  padding: 7px 10px;
 }

@@ -33,10 +33,13 @@ export function DamageForm({
   }
   return (
     <section className="damage-panel" aria-label="Нанесение урона">
+      <h2>Нанести урон</h2>
+      <p>Отметьте цели в списке или выделите токены на карте.</p>
       <div className="damage-actions">
         <label>
-          Урон
+          Значение урона
           <input
+            aria-label="Урон"
             inputMode="numeric"
             placeholder="0"
             value={amount}

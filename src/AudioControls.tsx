@@ -59,25 +59,28 @@ export function AudioControls() {
     <>
       <div className="audio-controls">
         <button className="quiet" onClick={toggle} disabled={pending}>
-          {status?.enabled ? "♫ Звук включён" : "♪ Включить звук"}
+          {status?.enabled ? "Звук включён" : "Включить звук"}
         </button>
-        <input
-          aria-label="Громкость удара меча"
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          value={preferences.volume}
-          onChange={event => {
-            const next = {
-              ...preferences,
-              enabled: status?.enabled === true,
-              volume: Number(event.target.value),
-            }
-            setPreferences(next)
-            perform(requestAudio(next))
-          }}
-        />
+        <label className="volume-control">
+          <span>Громкость</span>
+          <input
+            aria-label="Громкость удара меча"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={preferences.volume}
+            onChange={event => {
+              const next = {
+                ...preferences,
+                enabled: status?.enabled === true,
+                volume: Number(event.target.value),
+              }
+              setPreferences(next)
+              perform(requestAudio(next))
+            }}
+          />
+        </label>
         <small>Только у вас</small>
       </div>
       {error && (

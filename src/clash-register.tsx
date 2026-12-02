@@ -178,11 +178,11 @@ function Register() {
             <thead>
               <tr>
                 <th>Токен</th>
-                <th title="Инициатива">Иниц.</th>
+                <th>Инициатива</th>
                 <th>ХП</th>
-                <th>Макс.</th>
+                <th>Макс. ХП</th>
                 <th>КЗ</th>
-                <th title="Временные ХП">Врем.</th>
+                <th>Врем. ХП</th>
               </tr>
             </thead>
             <tbody>

@@ -104,7 +104,7 @@ export default function TokenEditor({
             disabled={saving}
             aria-label="Закрыть карточку токена"
           >
-            ×
+            Закрыть
           </button>
         )}
       </div>
