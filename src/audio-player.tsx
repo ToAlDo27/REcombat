@@ -79,6 +79,17 @@ OBR.onReady(() => {
     if (preferences.enabled) sound.play(data.cue === "start" ? "start" : "turn")
   })
   publish()
+  // Browsers may permit autoplay already. Otherwise the player remains open
+  // with its direct activation button; a blocked resume must not block clicks.
+  if (preferences.enabled) {
+    void sound
+      .enable()
+      .then(() => {
+        publish()
+        if (preferences.enabled) resize(true)
+      })
+      .catch(() => publish())
+  }
   window.addEventListener(
     "pagehide",
     () => {

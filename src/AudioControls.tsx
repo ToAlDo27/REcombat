@@ -57,7 +57,11 @@ export function AudioControls() {
     <>
       <div className="audio-controls">
         <button className="quiet" onClick={toggle} disabled={pending}>
-          {status?.enabled ? "Звук включён" : "Включить звук"}
+          {status?.enabled
+            ? "Звук включён"
+            : status?.player && preferences.enabled
+              ? "Разрешить звук"
+              : "Включить звук"}
         </button>
         <label className="volume-control">
           <span>Громкость</span>
@@ -71,7 +75,7 @@ export function AudioControls() {
             onChange={event => {
               const next = {
                 ...preferences,
-                enabled: status?.enabled === true,
+                enabled: status?.unlocked ? status.enabled : preferences.enabled,
                 volume: Number(event.target.value),
               }
               setPreferences(next)

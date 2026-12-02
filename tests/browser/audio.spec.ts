@@ -24,12 +24,12 @@ const probe = (frame: Frame) =>
     return { contexts, strikes, peak }
   })
 
-async function audioRoom(page: Page, clash = false) {
+async function audioRoom(page: Page, clash = false, blockAutoplay = false) {
   let metadata: Metadata = {}
   const popovers: Popover[] = []
   const errors: string[] = []
   page.on("pageerror", cause => errors.push(cause.message))
-  await page.context().addInitScript(() => {
+  await page.context().addInitScript(blocked => {
     const state = {
       contexts: 0,
       strikes: 0,
@@ -43,10 +43,22 @@ async function audioRoom(page: Page, clash = false) {
     target.__strictBroadcast = true
     target.__audioProbe = state
     const Original = window.AudioContext
+    let activated = false
+    document.addEventListener(
+      "pointerdown",
+      () => {
+        activated = true
+      },
+      true,
+    )
     window.AudioContext = class extends Original {
       constructor(options?: AudioContextOptions) {
         super(options)
         state.contexts++
+      }
+      resume() {
+        if (blocked && !activated) return new Promise<void>(() => {})
+        return super.resume()
       }
     }
     const start = AudioBufferSourceNode.prototype.start
@@ -83,7 +95,7 @@ async function audioRoom(page: Page, clash = false) {
         ) => AudioNode
       ).call(this, destination, output, input)
     } as typeof AudioNode.prototype.connect
-  })
+  }, blockAutoplay)
   const frames = () => page.frames().filter(frame => frame.parentFrame())
   const notifyMetadata = async () => {
     await Promise.all(
@@ -164,42 +176,56 @@ async function audioRoom(page: Page, clash = false) {
       )
     },
   )
-  await page.goto("/tests/browser/audio-host.html")
-  if (clash) {
-    await Promise.all([
-      page
-        .frame({ name: "background" })!
-        .goto("/clash-background.html?client=host&role=GM"),
-      page.frame({ name: "action" })!.goto("/clash.html?client=host&role=GM"),
-    ])
-  }
+  await page.goto(`/tests/browser/audio-host.html${clash ? "?clash" : ""}`)
   return { popovers, errors }
 }
 
-test("direct audio iframe activation emits real samples and survives closing the combat panel", async ({
+test("sound starts automatically by default and respects mute after reload", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 950, height: 950 })
   const room = await audioRoom(page)
   const action = page.frame({ name: "action" })!
+  await expect.poll(() => page.frame({ name: "audio" }) !== null).toBe(true)
+  const audio = page.frame({ name: "audio" })!
+  await expect(action.getByRole("button", { name: "Звук включён" })).toBeVisible()
+  expect((await probe(audio)).contexts).toBe(1)
+  expect((await probe(audio)).strikes).toBe(0)
+  await action.getByRole("button", { name: "Звук включён" }).click()
+  await expect(action.getByRole("button", { name: "Включить звук" })).toBeVisible()
+  await page.reload()
+  await expect(
+    page.frame({ name: "action" })!.getByRole("button", { name: "Включить звук" }),
+  ).toBeVisible()
+  await page.waitForTimeout(1000)
+  expect(page.frame({ name: "audio" })).toBeNull()
+  expect(room.errors).toEqual([])
+})
+
+test("direct audio iframe activation emits real samples and survives closing the combat panel", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 950, height: 950 })
+  const room = await audioRoom(page, false, true)
+  const action = page.frame({ name: "action" })!
   const background = page.frame({ name: "background" })!
-  await action.getByRole("textbox", { name: "Имя участника", exact: true }).fill("Воин")
-  await action.getByRole("button", { name: "Добавить", exact: true }).click()
-  await expect(action.getByTestId(/^combatant-/)).toHaveCount(1)
-  await action.getByRole("button", { name: /Включить звук/ }).click()
   await expect.poll(() => page.frame({ name: "audio" }) !== null).toBe(true)
   const audio = page.frame({ name: "audio" })!
   await expect(
     audio.getByRole("button", { name: "Разрешить и проверить звук" }),
   ).toBeVisible()
   expect(room.popovers[0].disableClickAway).toBe(true)
-  expect(await probe(audio)).toEqual({ contexts: 0, strikes: 0, peak: 0 })
+  await expect.poll(async () => (await probe(audio)).contexts).toBe(1)
+  expect(await probe(audio)).toEqual({ contexts: 1, strikes: 0, peak: 0 })
   await audio.getByRole("button", { name: "Разрешить и проверить звук" }).click()
   await expect.poll(async () => (await probe(audio)).peak).toBeGreaterThan(0.005)
   await expect(action.getByRole("button", { name: /Звук включён/ })).toBeVisible()
   expect((await probe(audio)).strikes).toBe(1)
   expect((await probe(action)).contexts).toBe(0)
   expect((await probe(background)).contexts).toBe(0)
+  await action.getByRole("textbox", { name: "Имя участника", exact: true }).fill("Воин")
+  await action.getByRole("button", { name: "Добавить", exact: true }).click()
+  await expect(action.getByTestId(/^combatant-/)).toHaveCount(1)
 
   await action.getByLabel("Громкость удара меча").fill("0.65")
   await expect
@@ -290,11 +316,9 @@ test("Clash Next produces audible sword samples with its register closed", async
   const action = page.frame({ name: "action" })!
   const background = page.frame({ name: "background" })!
   await expect(action.getByLabel("КЗ one", { exact: true })).toBeVisible()
-  await action.getByRole("button", { name: /Включить звук/ }).click()
   await expect.poll(() => page.frame({ name: "audio" }) !== null).toBe(true)
   const player = page.frame({ name: "audio" })!
-  await player.getByRole("button", { name: "Разрешить и проверить звук" }).click()
-  await expect.poll(async () => (await probe(player)).peak).toBeGreaterThan(0.005)
+  await expect(action.getByRole("button", { name: /Звук включён/ })).toBeVisible()
   await page.locator('iframe[name="action"]').evaluate(el => el.remove())
   await page.waitForTimeout(850)
   await player.evaluate(() => (window as AudioProbe).__audioProbe.reset())
@@ -316,19 +340,18 @@ test("starting the same combat again plays the opening cue again", async ({ page
   const action = page.frame({ name: "action" })!
   await action.getByRole("textbox", { name: "Имя участника", exact: true }).fill("Воин")
   await action.getByRole("button", { name: "Добавить", exact: true }).click()
-  await action.getByRole("button", { name: /Включить звук/ }).click()
   await expect.poll(() => page.frame({ name: "audio" }) !== null).toBe(true)
   const audio = page.frame({ name: "audio" })!
-  await audio.getByRole("button", { name: "Разрешить и проверить звук" }).click()
+  await expect(action.getByRole("button", { name: /Звук включён/ })).toBeVisible()
   await action.getByRole("button", { name: /^Начать бой/ }).click()
-  await expect.poll(async () => (await probe(audio)).strikes).toBe(2)
+  await expect.poll(async () => (await probe(audio)).strikes).toBe(1)
   await action.getByRole("button", { name: "Завершить", exact: true }).click()
   await action.getByRole("button", { name: /^Начать бой/ }).click()
-  await expect.poll(async () => (await probe(audio)).strikes).toBe(3)
+  await expect.poll(async () => (await probe(audio)).strikes).toBe(2)
   const durations = await audio.evaluate(
     () => (window as AudioProbe).__audioProbe.durations,
   )
+  expect(durations[0]).toBeCloseTo(1.6, 2)
   expect(durations[1]).toBeCloseTo(1.6, 2)
-  expect(durations[2]).toBeCloseTo(1.6, 2)
   expect(room.errors).toEqual([])
 })

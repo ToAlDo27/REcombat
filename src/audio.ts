@@ -46,7 +46,7 @@ export function watchAudioStatus(listener: (status: AudioStatus) => void): () =>
 
 export function normalizeAudio(value: Partial<AudioPreferences>): AudioPreferences {
   return {
-    enabled: value.enabled === true,
+    enabled: value.enabled !== false,
     volume:
       typeof value.volume === "number" && Number.isFinite(value.volume)
         ? Math.max(0, Math.min(1, value.volume))
@@ -58,7 +58,7 @@ export function readAudio(): AudioPreferences {
     const value = JSON.parse(localStorage.getItem(AUDIO_KEY) ?? "{}")
     return normalizeAudio(value && typeof value === "object" ? value : {})
   } catch {
-    return { enabled: false, volume: 0.45 }
+    return { enabled: true, volume: 0.45 }
   }
 }
 export function saveAudio(value: AudioPreferences) {

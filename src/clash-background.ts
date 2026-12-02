@@ -2,7 +2,7 @@ import OBR from "@owlbear-rodeo/sdk"
 import { createClashBadges } from "./clashBadges"
 import { watchClash, emptyView } from "./clashScene"
 import { listenForEdits } from "./clashEdits"
-import { AUDIO_TURN } from "./audio"
+import { AUDIO_TURN, openAudioPlayer, readAudio } from "./audio"
 
 if (OBR.isAvailable) {
   const badges = createClashBadges()
@@ -10,6 +10,7 @@ if (OBR.isAvailable) {
   let unlisten: (() => void) | undefined
   OBR.onReady(() => {
     unlisten = listenForEdits(() => current)
+    if (readAudio().enabled) void openAudioPlayer().catch(() => undefined)
   })
   let scene = "",
     previous = ""

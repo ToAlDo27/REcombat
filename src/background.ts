@@ -1,7 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { store } from "./store"
 import { createOverlayRenderer } from "./overlays"
-import { AUDIO_TURN } from "./audio"
+import { AUDIO_TURN, openAudioPlayer, readAudio } from "./audio"
 import { startTokenContextMenus } from "./contextMenu"
 
 if (OBR.isAvailable) {
@@ -10,6 +10,7 @@ if (OBR.isAvailable) {
   OBR.onReady(() => {
     if (stopped) return
     stopMenus = startTokenContextMenus(store)
+    if (readAudio().enabled) void openAudioPlayer().catch(() => undefined)
   })
   const overlays = createOverlayRenderer()
   let previousScene = ""
