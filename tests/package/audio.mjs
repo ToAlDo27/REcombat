@@ -6,6 +6,7 @@ import { test } from "node:test"
 import { chromium, expect } from "@playwright/test"
 
 const origin = "http://127.0.0.1:4897"
+const hostOrigin = "http://127.0.0.1:4898"
 const root = path.resolve("dist")
 const manifest = JSON.parse(await readFile(path.join(root, "manifest.json"), "utf8"))
 const base = new URL(manifest.action.popover, origin).pathname
@@ -16,25 +17,26 @@ const chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe"
 const host =
   "<body><script>" +
   String.raw`
+ const extensionOrigin = "http://127.0.0.1:4897"
  const listeners = new Map()
  const ref = "?obrref=" + encodeURIComponent(btoa(location.origin + " room"))
  function addFrame(name, url) {
    const frame = document.createElement("iframe")
    frame.name = name
    frame.allow = "autoplay"
-   frame.src = url + (url.includes("?") ? "&" : "?") + ref.slice(1)
+   frame.src = extensionOrigin + url + (url.includes("?") ? "&" : "?") + ref.slice(1)
    frame.style = "width:520px;height:680px"
-   frame.onload = () => frame.contentWindow.postMessage({id:"OBR_READY", data:{ref:"trial", userId:"gm"}}, location.origin)
+   frame.onload = () => frame.contentWindow.postMessage({id:"OBR_READY", data:{ref:"trial", userId:"gm"}}, extensionOrigin)
    document.body.append(frame)
  }
  window.emitEvent = (id, data) => {
    for (const f of document.querySelectorAll("iframe"))
-     f.contentWindow.postMessage({id,data}, location.origin)
+     f.contentWindow.postMessage({id,data}, extensionOrigin)
  }
  window.emitBroadcast = (channel, data) => {
    for (const f of document.querySelectorAll("iframe"))
      if (listeners.get(f.name)?.has(channel))
-       f.contentWindow.postMessage({id:"OBR_BROADCAST_MESSAGE_"+channel, data:{connectionId:"gm",data}}, location.origin)
+       f.contentWindow.postMessage({id:"OBR_BROADCAST_MESSAGE_"+channel, data:{connectionId:"gm",data}}, extensionOrigin)
  }
  window.openPlayer = url => addFrame("audio",url)
  window.addEventListener("message",async event => {
@@ -67,6 +69,10 @@ const host =
 
 test("packaged audio plays after activation and volume changes with real SDK subscriptions", async t => {
   const browser = await chromium.launch({
+    args: [
+      "--autoplay-policy=user-gesture-required",
+      "--disable-features=PreloadMediaEngagementData,MediaEngagementBypassAutoplayPolicies",
+    ],
     executablePath:
       process.env.PLAYWRIGHT_CHROME_PATH ?? (existsSync(chrome) ? chrome : undefined),
   })
@@ -111,9 +117,9 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   page.on("pageerror", e => errors.push(e.message))
   await page.route("**/*", async route => {
     const url = new URL(route.request().url())
-    if (url.origin !== origin) return route.abort()
-    if (url.pathname === "/host")
+    if (url.origin === hostOrigin && url.pathname === "/host")
       return route.fulfill({ contentType: "text/html", body: host })
+    if (url.origin !== origin) return route.abort()
     if (!url.pathname.startsWith(base)) return route.abort()
     const file = path.resolve(root, url.pathname.slice(base.length) || "index.html")
     if (!file.startsWith(root + path.sep)) return route.abort()
@@ -159,17 +165,23 @@ test("packaged audio plays after activation and volume changes with real SDK sub
         }
     }
   })
-  await page.goto(origin + "/host")
+  await page.goto(hostOrigin + "/host")
   const action = page.frameLocator('[name="action"]')
   await action.getByLabel("Имя участника", { exact: true }).fill("Тест")
   await action.getByRole("button", { name: "Добавить", exact: true }).click()
-  await expect(
-    action.getByRole("button", { name: "Звук включён", exact: true }),
-  ).toBeVisible()
-  const audioFrame = page.frame({ name: "audio" })
+  const enable = action.getByRole("button", { name: "Включить звук" })
+  await expect(enable).toBeEnabled()
+  await enable.click()
+  await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()
+  const audioFrame = page.frames().find(frame => frame.name() === "recombat-audio")
+  assert.ok(audioFrame)
+  assert.equal(audioFrame.parentFrame()?.name(), "background")
+  assert.equal(
+    page.frames().filter(frame => frame.url().includes("audio.html")).length,
+    1,
+  )
   const peak = () => audioFrame.evaluate(() => window.__audioProbe.peak)
-
-  await action.getByLabel("Громкость удара меча").fill("0.65")
+  await action.getByLabel("Громкость звуков боя").fill("0.65")
   await expect
     .poll(() =>
       audioFrame.evaluate(() =>
@@ -179,71 +191,96 @@ test("packaged audio plays after activation and volume changes with real SDK sub
       ),
     )
     .toMatchObject({ enabled: true, volume: 0.65 })
-  await page.waitForTimeout(850)
-  const beforeStart = await audioFrame.evaluate(() => window.__audioProbe.strikes)
   await audioFrame.evaluate(() => window.__audioProbe.reset())
   await action.getByRole("button", { name: /Начать бой/ }).click()
-  await expect
-    .poll(() => audioFrame.evaluate(() => window.__audioProbe.strikes))
-    .toBe(beforeStart + 1)
   await expect.poll(peak).toBeGreaterThan(0.005)
   assert.ok(
     Math.abs(
       (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 1.6,
     ) < 0.01,
   )
-
-  await action.getByRole("button", { name: "Звук включён", exact: true }).click()
-  await expect(
-    action.getByRole("button", { name: "Включить звук", exact: true }),
-  ).toBeVisible()
-  await action.getByRole("button", { name: "Включить звук", exact: true }).click()
-  await expect(
-    action.getByRole("button", { name: "Звук включён", exact: true }),
-  ).toBeVisible()
+  await expect(action.locator(".sync")).toHaveText("● Сохранено")
+  await page.locator('iframe[name="action"]').evaluate(element => element.remove())
+  assert.equal(audioFrame.isDetached(), false)
+  const advance = async () => {
+    const turns = Object.values(scene)
+      .filter(operation => operation?.kind === "turn")
+      .sort((a, b) => a.clock - b.clock)
+    const last = turns.at(-1)
+    assert.ok(last)
+    const id = "test-turn-" + (last.clock + 1)
+    scene["com.toaldo27.recombat/op/" + id] = {
+      schema: 1,
+      idempotencyId: id,
+      actorId: "remote",
+      clock: last.clock + 1,
+      kind: "turn",
+      combatantId: last.combatantId,
+      round: last.round + 1,
+      active: true,
+      expectedEventId: last.idempotencyId,
+    }
+    await page.evaluate(
+      metadata => window.emitEvent("OBR_SCENE_METADATA_EVENT_CHANGE", { metadata }),
+      scene,
+    )
+  }
   await page.waitForTimeout(1750)
-  const beforeNext = await audioFrame.evaluate(() => window.__audioProbe.strikes)
   await audioFrame.evaluate(() => window.__audioProbe.reset())
-  await action.getByRole("button", { name: /Следующий ход/ }).click()
+  const before = await audioFrame.evaluate(() => window.__audioProbe.strikes)
+  await advance()
   await expect
     .poll(() => audioFrame.evaluate(() => window.__audioProbe.strikes))
-    .toBe(beforeNext + 1)
+    .toBe(before + 1)
   await expect.poll(peak).toBeGreaterThan(0.005)
   assert.ok(
     Math.abs(
       (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.72,
     ) < 0.01,
   )
-  await expect(action.locator(".sync")).toHaveText("● Сохранено")
-
-  await page.locator('iframe[name="action"]').evaluate(element => element.remove())
-  const turns = Object.values(scene)
-    .filter(operation => operation?.kind === "turn")
-    .sort((a, b) => a.clock - b.clock)
-  const last = turns.at(-1)
-  assert.ok(last)
-  const id = "remote-turn-for-audio-test"
-  scene["com.toaldo27.recombat/op/" + id] = {
-    schema: 1,
-    idempotencyId: id,
-    actorId: "remote",
-    clock: last.clock + 1,
-    kind: "turn",
-    combatantId: last.combatantId,
-    round: last.round + 1,
-    active: true,
-    expectedEventId: last.idempotencyId,
-  }
-  await page.waitForTimeout(850)
-  const beforeRemote = await audioFrame.evaluate(() => window.__audioProbe.strikes)
-  await audioFrame.evaluate(() => window.__audioProbe.reset())
-  await page.evaluate(
-    metadata => window.emitEvent("OBR_SCENE_METADATA_EVENT_CHANGE", { metadata }),
-    scene,
-  )
+  await page.evaluate(url => window.addFrame("action", url), manifest.action.popover)
+  await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()
+  await action.getByRole("button", { name: "Выключить звук" }).click()
+  await expect(action.getByRole("button", { name: "Включить звук" })).toBeVisible()
   await expect
-    .poll(() => audioFrame.evaluate(() => window.__audioProbe.strikes))
-    .toBe(beforeRemote + 1)
-  await expect.poll(peak).toBeGreaterThan(0.005)
+    .poll(() =>
+      audioFrame.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem("com.toaldo27.recombat/audio-preferences") ?? "{}",
+          ).enabled,
+      ),
+    )
+    .toBe(false)
+  await page.locator('iframe[name="action"]').evaluate(element => element.remove())
+  await page.waitForTimeout(850)
+  await audioFrame.evaluate(() => window.__audioProbe.reset())
+  const muted = await audioFrame.evaluate(() => window.__audioProbe.strikes)
+  await advance()
+  await page.waitForTimeout(400)
+  assert.equal(await audioFrame.evaluate(() => window.__audioProbe.strikes), muted)
+  assert.equal(await peak(), 0)
+  await page.reload()
+  await expect(action.getByRole("button", { name: "Включить звук" })).toBeVisible()
+  await action.getByRole("button", { name: "Включить звук" }).click()
+  await expect(action.getByRole("button", { name: /Начало боя/ })).toBeEnabled()
+  const reloadedAudio = page.frames().find(frame => frame.name() === "recombat-audio")
+  assert.ok(reloadedAudio)
+  await expect
+    .poll(() =>
+      reloadedAudio.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem("com.toaldo27.recombat/audio-preferences") ?? "{}",
+          ).enabled,
+      ),
+    )
+    .toBe(true)
+  await page.locator('iframe[name="action"]').evaluate(element => element.remove())
+  await reloadedAudio.evaluate(() => window.__audioProbe.reset())
+  await advance()
+  await expect
+    .poll(() => reloadedAudio.evaluate(() => window.__audioProbe.peak))
+    .toBeGreaterThan(0.005)
   assert.deepEqual(errors, [])
 })

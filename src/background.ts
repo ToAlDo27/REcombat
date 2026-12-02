@@ -1,16 +1,17 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { store } from "./store"
 import { createOverlayRenderer } from "./overlays"
-import { AUDIO_TURN, openAudioPlayer, readAudio } from "./audio"
+import { startAudioService } from "./audioService"
 import { startTokenContextMenus } from "./contextMenu"
 
 if (OBR.isAvailable) {
   let stopMenus: (() => void) | undefined
   let stopped = false
+  let audio: ReturnType<typeof startAudioService> | undefined
   OBR.onReady(() => {
     if (stopped) return
     stopMenus = startTokenContextMenus(store)
-    if (readAudio().enabled) void openAudioPlayer().catch(() => undefined)
+    audio = startAudioService()
   })
   const overlays = createOverlayRenderer()
   let previousScene = ""
@@ -41,20 +42,12 @@ if (OBR.isAvailable) {
       previousTurn = turn
       const cue = previousActive ? "turn" : "start"
       previousActive = snapshot.turn.active
-      // User activation belongs to the visible audio iframe. This background
-      // only relays turn changes, so opening the action cannot double playback.
       if (snapshot.turn.active && snapshot.settings.sound)
-        void OBR.broadcast
-          .sendMessage(
-            AUDIO_TURN,
-            {
-              scene: snapshot.sceneKey,
-              turn: JSON.stringify([turn, snapshot.turn.eventId]),
-              cue,
-            },
-            { destination: "LOCAL" },
-          )
-          .catch(() => undefined)
+        audio?.play({
+          scene: snapshot.sceneKey,
+          turn: JSON.stringify([turn, snapshot.turn.eventId]),
+          cue,
+        })
     }
   }
   const unsubscribe = store.subscribe(update)
@@ -63,6 +56,7 @@ if (OBR.isAvailable) {
     () => {
       stopped = true
       stopMenus?.()
+      audio?.destroy()
       unsubscribe()
       stop()
       void overlays.destroy()

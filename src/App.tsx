@@ -516,6 +516,7 @@ function Combat() {
                 : "Нет сцены"}
         </span>
       </header>
+      <AudioControls />
       {(error || snapshot.error) && (
         <div className="error" role="alert">
           {error || snapshot.error}
@@ -784,7 +785,6 @@ function Combat() {
               onClose={() => setEditingToken(undefined)}
             />
           )}
-          <AudioControls />
           <SettingsPanel snapshot={snapshot} perform={perform} />
         </>
       )}

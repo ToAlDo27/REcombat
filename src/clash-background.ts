@@ -2,15 +2,16 @@ import OBR from "@owlbear-rodeo/sdk"
 import { createClashBadges } from "./clashBadges"
 import { watchClash, emptyView } from "./clashScene"
 import { listenForEdits } from "./clashEdits"
-import { AUDIO_TURN, openAudioPlayer, readAudio } from "./audio"
+import { startAudioService } from "./audioService"
 
 if (OBR.isAvailable) {
   const badges = createClashBadges()
   let current = emptyView
   let unlisten: (() => void) | undefined
+  let audio: ReturnType<typeof startAudioService> | undefined
   OBR.onReady(() => {
     unlisten = listenForEdits(() => current)
-    if (readAudio().enabled) void openAudioPlayer().catch(() => undefined)
+    audio = startAudioService(true)
   })
   let scene = "",
     previous = ""
@@ -19,13 +20,7 @@ if (OBR.isAvailable) {
     badges.render(view)
     const position = JSON.stringify([view.round, view.turnIndex])
     if (view.activeId && scene === view.sceneKey && previous !== position)
-      void OBR.broadcast
-        .sendMessage(
-          AUDIO_TURN,
-          { scene: view.sceneKey, turn: position },
-          { destination: "LOCAL" },
-        )
-        .catch(() => undefined)
+      audio?.play({ scene: view.sceneKey, turn: position, cue: "turn" })
     scene = view.sceneKey
     previous = position
   })
@@ -34,6 +29,7 @@ if (OBR.isAvailable) {
     () => {
       stop()
       unlisten?.()
+      audio?.destroy()
       void badges.destroy()
     },
     { once: true },

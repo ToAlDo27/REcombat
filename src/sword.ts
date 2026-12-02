@@ -1,4 +1,4 @@
-/** Local, pre-produced combat cues; the visible audio widget owns playback. */
+/** Local, pre-produced combat cues; the audio iframe owns playback. */
 export type CombatSound = "start" | "turn"
 const soundUrls: Record<CombatSound, URL> = {
   start: new URL("./assets/combat-start.mp3", import.meta.url),

@@ -1,95 +1,101 @@
 import { useEffect, useState } from "react"
 import OBR from "@owlbear-rodeo/sdk"
 import {
-  expandAudioPlayer,
-  getAudioStatus,
-  openAudioPlayer,
-  queryAudio,
+  AUDIO_CONTROL,
+  AUDIO_STATUS,
   readAudio,
-  requestAudio,
-  watchAudioStatus,
+  saveAudio,
   type AudioStatus,
 } from "./audio"
+import "./audio-controls.css"
 
 export function AudioControls() {
-  const [preferences, setPreferences] = useState(readAudio)
-  const [status, setStatus] = useState<AudioStatus | null>(null)
-  const [error, setError] = useState("")
-  const [pending, setPending] = useState(false)
+  const [status, setStatus] = useState<AudioStatus>(() => ({
+    ...readAudio(),
+    ready: false,
+    unlocked: false,
+  }))
   useEffect(() => {
-    let alive = true
-    let dispose: (() => void) | undefined
+    let active = true
+    let unsubscribe: (() => void) | undefined
     OBR.onReady(() => {
-      if (!alive) return
-      dispose = watchAudioStatus(value => {
-        setStatus(value)
-        setPreferences(current => ({ ...current, volume: value.volume }))
+      if (!active) return
+      unsubscribe = OBR.broadcast.onMessage(AUDIO_STATUS, event => {
+        const value = event.data as AudioStatus
+        if (value && typeof value.enabled === "boolean") setStatus(value)
       })
-      void queryAudio().catch(() => undefined)
+      void OBR.broadcast.sendMessage(
+        AUDIO_CONTROL,
+        { command: "status" },
+        { destination: "LOCAL" },
+      )
     })
     return () => {
-      alive = false
-      dispose?.()
+      active = false
+      unsubscribe?.()
     }
   }, [])
-  const perform = (task: Promise<unknown>) => {
-    setError("")
-    void task.catch(cause =>
-      setError(cause instanceof Error ? cause.message : "Не удалось открыть звук."),
+  const configure = (enabled: boolean, volume: number) => {
+    const next = { enabled, volume }
+    saveAudio(next)
+    setStatus(current => ({ ...current, ...next }))
+    // Send synchronously from the click handler so Chrome retains its transient activation.
+    void OBR.broadcast.sendMessage(
+      AUDIO_CONTROL,
+      { command: "configure", ...next },
+      { destination: "LOCAL" },
     )
   }
-  const toggle = () => {
-    setPending(true)
-    perform(
-      (async () => {
-        const current = await getAudioStatus()
-        setStatus(current)
-        if (current?.player && current.unlocked) {
-          const next = { volume: current.volume, enabled: !current.enabled }
-          setPreferences(next)
-          await requestAudio(next)
-        } else if (current?.player) await expandAudioPlayer()
-        else await openAudioPlayer()
-      })().finally(() => setPending(false)),
+  const preview = (cue: "start" | "turn") => {
+    void OBR.broadcast.sendMessage(
+      AUDIO_CONTROL,
+      { command: "preview", cue },
+      { destination: "LOCAL" },
     )
   }
+  const playing = status.enabled && status.unlocked
   return (
-    <>
-      <div className="audio-controls">
-        <button className="quiet" onClick={toggle} disabled={pending}>
-          {status?.enabled
-            ? "Звук включён"
-            : status?.player && preferences.enabled
-              ? "Разрешить звук"
-              : "Включить звук"}
+    <section className="audio-controls-box" aria-label="Звуки боя">
+      <div className="audio-topline">
+        <strong>
+          Звуки боя <small>· только у вас</small>
+        </strong>
+        <button
+          className="quiet"
+          disabled={!status.ready}
+          onClick={() => configure(!playing, status.volume)}
+        >
+          {playing ? "Выключить звук" : "Включить звук"}
         </button>
-        <label className="volume-control">
-          <span>Громкость</span>
-          <input
-            aria-label="Громкость удара меча"
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={preferences.volume}
-            onChange={event => {
-              const next = {
-                ...preferences,
-                enabled: status?.unlocked ? status.enabled : preferences.enabled,
-                volume: Number(event.target.value),
-              }
-              setPreferences(next)
-              perform(requestAudio(next))
-            }}
-          />
-        </label>
-        <small>Только у вас</small>
+        {status.enabled && !status.unlocked && status.ready && (
+          <button className="quiet" onClick={() => configure(false, status.volume)}>
+            Выключить звук
+          </button>
+        )}
       </div>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
+      <label className="audio-volume">
+        Громкость
+        <input
+          aria-label="Громкость звуков боя"
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={status.volume}
+          onChange={event => configure(status.enabled, Number(event.target.value))}
+        />
+      </label>
+      <div className="audio-previews" aria-label="Прослушать сигналы">
+        <button className="quiet" disabled={!playing} onClick={() => preview("start")}>
+          ▶ Начало боя
+        </button>
+        <button className="quiet" disabled={!playing} onClick={() => preview("turn")}>
+          ▶ Смена хода
+        </button>
+      </div>
+      {status.error && status.enabled && !status.unlocked && (
+        <p role="alert">{status.error}</p>
       )}
-    </>
+    </section>
   )
 }
