@@ -61,7 +61,7 @@ export function AudioControls({
   }
   const playing = status.enabled && status.unlocked
   return (
-    <div className="audio-controls">
+    <div className="audio-settings">
       <button
         type="button"
         className="audio-settings-trigger"

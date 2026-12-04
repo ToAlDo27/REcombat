@@ -205,7 +205,16 @@ test("background audio survives panel closure, and mute persists", async ({ page
   const audio = page.frame({ name: "recombat-audio" })!
   expect(audio.parentFrame()).toBe(background)
   expect(room.popovers).toEqual([])
+  await page.locator('iframe[name="action"]').evaluate(element => {
+    const frame = element as HTMLIFrameElement
+    frame.style.width = "400px"
+  })
   await action.getByRole("button", { name: /Параметры звука/ }).click()
+  const trigger = await action
+    .getByRole("button", { name: /Параметры звука/ })
+    .boundingBox()
+  const settings = await action.getByRole("region", { name: "Звуки боя" }).boundingBox()
+  expect(trigger && settings && settings.y >= trigger.y + trigger.height).toBeTruthy()
   await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()
   await action.getByLabel("Громкость звуков боя").fill("0.65")
   await action.getByRole("textbox", { name: "Имя участника", exact: true }).fill("Воин")
