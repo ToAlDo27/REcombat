@@ -61,6 +61,24 @@
   border-color: #e3b2db;
   background: #4e344d;
 }
+.condition-card-icon:focus-visible {
+  outline: 2px solid #fff4db;
+  outline-offset: 3px;
+}
+.condition-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: calc(100vw - 16px);
+  padding: 6px 9px;
+  border: 1px solid #756d5d;
+  border-radius: 5px;
+  background: #22231f;
+  color: #fff4db;
+  box-shadow: 0 3px 10px #0008;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
 .condition-card-icon svg {
   width: 17px;
   height: 17px;

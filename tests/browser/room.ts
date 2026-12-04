@@ -1,5 +1,5 @@
 import { expect, type Page, type BrowserContext } from "@playwright/test"
-import type { Item, Metadata, Player } from "@owlbear-rodeo/sdk"
+import type { Item, Metadata, Player, ToolMode } from "@owlbear-rodeo/sdk"
 
 export type MockWindow = Window & {
   __obrMock: {
@@ -7,6 +7,7 @@ export type MockWindow = Window & {
     writes: Metadata[]
     items: Item[]
     local: Item[]
+    toolModes: ToolMode[]
     selection: string[]
     receiveMetadata(metadata: Metadata): void
     receiveItems(items: Item[]): void

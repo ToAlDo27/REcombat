@@ -6,7 +6,7 @@ import { canControl, canEdit, orderedCombatants } from "./model"
 import { AudioControls } from "./AudioControls"
 import { TemporaryAcControl } from "./TemporaryAcControl"
 import { openConditionWindow } from "./conditionWindowApi"
-import { ConditionIcon } from "./ConditionIcon"
+import { ConditionBadge } from "./ConditionBadge"
 import "./conditions.css"
 import { CONDITIONS } from "./conditions"
 import TokenEditor from "./TokenEditor"
@@ -295,18 +295,13 @@ function CombatantCard({
                       ? `, источников: ${count}`
                       : ""
                 return (
-                  <span
+                  <ConditionBadge
                     key={id}
-                    role="img"
-                    title={definition.name + detail}
-                    aria-label={definition.name + detail}
-                    className={`condition-card-icon${definition.effect ? " effect" : ""}`}
-                  >
-                    <ConditionIcon id={id} />
-                    {(count > 1 || id === "exhaustion") && (
-                      <small aria-hidden="true">{count}</small>
-                    )}
-                  </span>
+                    id={id}
+                    label={definition.name + detail}
+                    count={count}
+                    effect={definition.effect}
+                  />
                 )
               })}
             </div>

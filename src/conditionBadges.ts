@@ -1,7 +1,9 @@
 import type { BoundingBox, Item, Path, Text } from "@owlbear-rodeo/sdk"
 import { CONDITIONS } from "./conditions"
 import { CONDITION_ICONS } from "./conditionIcons"
-import type { ConditionEffect } from "./types"
+import { PREFIX, type ConditionEffect } from "./types"
+
+export const CONDITION_HINT = `${PREFIX}/condition-hint`
 
 const counterShape: Path["commands"] = [
   [0, 0, -6],
@@ -25,10 +27,21 @@ export function conditionBadges(
   )
   active.forEach((definition, index) => {
     const matches = effects.filter(effect => effect.condition === definition.id)
+    const count = definition.id === "exhaustion" ? matches[0].level ?? 1 : matches.length
+    const detail =
+      definition.id === "exhaustion"
+        ? `, уровень ${count}`
+        : count > 1
+          ? `, источников: ${count}`
+          : ""
+    const hintLabel = definition.name + detail
     const x = box.max.x + (13 + Math.floor(index / 4) * 25) * scale
     const y = box.min.y + (13 + (index % 4) * 25) * scale
+    const badge = base(`condition-${definition.id}`, { x, y })
     const background: Path = {
-      ...base(`condition-${definition.id}`, { x, y }),
+      ...badge,
+      metadata: { ...badge.metadata, [CONDITION_HINT]: hintLabel },
+      description: hintLabel,
       type: "PATH",
       scale: { x: scale, y: scale },
       zIndex: 1010,
@@ -61,7 +74,6 @@ export function conditionBadges(
     }
     items.push(background, icon)
 
-    const count = definition.id === "exhaustion" ? matches[0].level ?? 1 : matches.length
     if (count === 1 && definition.id !== "exhaustion") return
     const countX = x + 8 * scale
     const countY = y + 8 * scale

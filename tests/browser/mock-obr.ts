@@ -5,6 +5,8 @@ import type {
   Modal,
   Player,
   Popover,
+  Tool,
+  ToolMode,
 } from "@owlbear-rodeo/sdk"
 // Keep real SDK builders and item geometry. Only its network transport is replaced.
 export * from "../../node_modules/@owlbear-rodeo/sdk/lib/index.js"
@@ -41,6 +43,7 @@ const roomId = query.get("room") ?? "mock-room"
 const metadataListeners = new Set<Handler<Metadata>>()
 const roomMetadataListeners = new Set<Handler<Metadata>>()
 const itemsListeners = new Set<Handler<Item[]>>()
+const localListeners = new Set<Handler<Item[]>>()
 const readyListeners = new Set<Handler<boolean>>()
 const partyListeners = new Set<Handler<Player[]>>()
 const subscribedChannels = new Set<string>()
@@ -90,6 +93,8 @@ const state = {
   roomMetadata: {} as Metadata,
   items: [] as Item[],
   local: [] as Item[],
+  tools: [] as Tool[],
+  toolModes: [] as ToolMode[],
   selection: [] as string[],
   ready: true,
   writes: [] as Metadata[],
@@ -190,9 +195,14 @@ const itemsApi = {
 }
 const localApi = {
   getItems: async () => clone(state.local),
+  onChange: (fn: Handler<Item[]>) => {
+    localListeners.add(fn)
+    return () => localListeners.delete(fn)
+  },
   addItems: async (items: Item[]) => {
     state.localWrites.push({ kind: "add", ids: items.map(item => item.id) })
     state.local.push(...clone(items))
+    localListeners.forEach(fn => fn(clone(state.local)))
   },
   updateItems: async (idsOrItems: string[] | Item[], update: (draft: Item[]) => void) => {
     const ids = idsOrItems.map(item => (typeof item === "string" ? item : item.id))
@@ -200,10 +210,12 @@ const localApi = {
     update(draft)
     state.local = state.local.map(item => draft.find(next => next.id === item.id) ?? item)
     state.localWrites.push({ kind: "update", ids })
+    localListeners.forEach(fn => fn(clone(state.local)))
   },
   deleteItems: async (ids: string[]) => {
     state.local = state.local.filter(item => !ids.includes(item.id))
     state.localWrites.push({ kind: "delete", ids })
+    localListeners.forEach(fn => fn(clone(state.local)))
   },
 }
 const OBR = {
@@ -279,6 +291,20 @@ const OBR = {
     },
     remove: async (id: string) => {
       state.contextMenus = state.contextMenus.filter(menu => menu.id !== id)
+    },
+  },
+  tool: {
+    create: async (tool: Tool) => {
+      state.tools = [...state.tools.filter(item => item.id !== tool.id), tool]
+    },
+    remove: async (id: string) => {
+      state.tools = state.tools.filter(item => item.id !== id)
+    },
+    createMode: async (mode: ToolMode) => {
+      state.toolModes = [...state.toolModes.filter(item => item.id !== mode.id), mode]
+    },
+    removeMode: async (id: string) => {
+      state.toolModes = state.toolModes.filter(item => item.id !== id)
     },
   },
   modal: {

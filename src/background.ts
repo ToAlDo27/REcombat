@@ -5,16 +5,26 @@ import { startAudioService } from "./audioService"
 import { startTokenContextMenus } from "./contextMenu"
 import { createRoundAnnouncer } from "./roundAnnouncer"
 import { AUDIO_CONTROL, readAudio } from "./audio"
+import { startConditionHover } from "./conditionHover"
 
 if (OBR.isAvailable) {
   let stopMenus: (() => void) | undefined
   let stopped = false
   let audio: ReturnType<typeof startAudioService> | undefined
   let stopAudioControls: (() => void) | undefined
+  let stopConditionHover: (() => void) | undefined
   const announcer = createRoundAnnouncer()
   OBR.onReady(() => {
     if (stopped) return
     stopMenus = startTokenContextMenus(store)
+    void startConditionHover()
+      .then(stopHover => {
+        if (stopped) stopHover()
+        else stopConditionHover = stopHover
+      })
+      .catch(error =>
+        console.warn("REcombat: не удалось включить подсказки состояний", error),
+      )
     audio = startAudioService()
     stopAudioControls = OBR.broadcast.onMessage(AUDIO_CONTROL, event => {
       const data = event.data as { command?: string; showRound?: boolean }
@@ -86,6 +96,7 @@ if (OBR.isAvailable) {
     () => {
       stopped = true
       stopMenus?.()
+      stopConditionHover?.()
       audio?.destroy()
       stopAudioControls?.()
       announcer.destroy()

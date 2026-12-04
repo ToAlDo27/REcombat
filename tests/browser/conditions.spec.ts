@@ -99,6 +99,83 @@ test("conditions, sources, timers and token markers synchronize for two players"
         .evaluateAll(icons => icons.map(icon => icon.getAttribute("aria-label"))),
     ).toEqual(["Отравлен", "Проклят"])
   }
+  // The Owlbear tool receives pointer events only while its mode is active.
+  // Its hint must stay local to the person inspecting the marker.
+  const modeId = "com.toaldo27.recombat/condition-inspect-mode"
+  const inspect = async (page: Page, point: { x: number; y: number }) => {
+    await expect
+      .poll(() =>
+        page.evaluate(
+          id => (window as MockWindow).__obrMock.toolModes.some(mode => mode.id === id),
+          modeId,
+        ),
+      )
+      .toBe(true)
+    await page.evaluate(
+      ({ id, point }) => {
+        const mode = (window as MockWindow).__obrMock.toolModes.find(
+          item => item.id === id,
+        )!
+        const context = {
+          activeTool: "com.toaldo27.recombat/condition-inspect",
+          metadata: {},
+        }
+        mode.onActivate?.(context)
+        mode.onToolMove?.(context, {
+          pointerPosition: point,
+          altKey: false,
+          shiftKey: false,
+          ctrlKey: false,
+          metaKey: false,
+        })
+      },
+      { id: modeId, point },
+    )
+  }
+  const gmMarker = await marker(gm, "poisoned")
+  await inspect(gm, gmMarker!.position)
+  await expect
+    .poll(
+      async () =>
+        (await local(gm)).find(item => item.name === "REcombat · подсказка состояния")
+          ?.description,
+    )
+    .toBe("Отравлен")
+  expect(
+    (await local(player)).some(item => item.name === "REcombat · подсказка состояния"),
+  ).toBe(false)
+  const playerMarker = await marker(player, "cursed")
+  await inspect(player, playerMarker!.position)
+  await expect
+    .poll(
+      async () =>
+        (await local(player)).find(item => item.name === "REcombat · подсказка состояния")
+          ?.description,
+    )
+    .toBe("Проклят")
+  await Promise.all(
+    [gm, player].map(page =>
+      page.evaluate(id => {
+        const mode = (window as MockWindow).__obrMock.toolModes.find(
+          item => item.id === id,
+        )!
+        mode.onDeactivate?.({
+          activeTool: "com.toaldo27.recombat/condition-inspect",
+          metadata: {},
+        })
+      }, modeId),
+    ),
+  )
+  await expect
+    .poll(async () =>
+      (await local(gm)).some(item => item.name === "REcombat · подсказка состояния"),
+    )
+    .toBe(false)
+  await expect
+    .poll(async () =>
+      (await local(player)).some(item => item.name === "REcombat · подсказка состояния"),
+    )
+    .toBe(false)
   await expect.poll(() => readTokenProfile(scene.items[0]).conditions?.length).toBe(2)
   await expect(playerPanel.getByText("Яд · 2 р. · смена раунда")).toBeVisible()
   expect(
@@ -118,9 +195,22 @@ test("conditions, sources, timers and token markers synchronize for two players"
   await playerPanel.getByLabel("Источник состояния Страж").fill("Яд ловушки")
   await playerPanel.getByRole("button", { name: "Сохранить изменения" }).click()
   await expect(gmPanel.getByText("Яд ловушки · 1 р. · смена раунда")).toBeVisible()
+  await inspect(player, (await marker(player, "poisoned"))!.position)
+  await expect
+    .poll(async () =>
+      (await local(player)).some(item => item.name === "REcombat · подсказка состояния"),
+    )
+    .toBe(true)
   await gm.getByRole("button", { name: /^Следующий ход/ }).click()
   await gm.getByRole("button", { name: /^Следующий ход/ }).click()
   await expect.poll(async () => !!(await marker(player, "poisoned"))).toBe(false)
+  await expect
+    .poll(
+      async () =>
+        (await local(player)).find(item => item.name === "REcombat · подсказка состояния")
+          ?.description,
+    )
+    .toBe("Проклят")
   await expect.poll(async () => !!(await marker(player, "icon-poisoned"))).toBe(false)
   await expect(playerCard.getByRole("img", { name: "Отравлен" })).toHaveCount(0)
   await expect(playerCard.getByRole("img", { name: "Проклят" })).toBeVisible()
@@ -150,5 +240,44 @@ test("conditions, sources, timers and token markers synchronize for two players"
       .getByRole("img", { name: "Отравлен" }),
   ).toBeVisible()
   scene.assertAtomicWrites()
+  expect(scene.errors).toEqual([])
+})
+
+test("condition icons show a readable tooltip on hover and keyboard focus", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [structuredClone(token)]
+  const gm = await scene.page(context, "Мастер", "GM")
+  await gm.setViewportSize({ width: 360, height: 900 })
+  await Promise.all([background(gm), installModalHost(gm)])
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.selection = ["conditions-hero"]
+  })
+  await gm.getByRole("button", { name: "＋ Выделенные токены", exact: true }).click()
+  const card = gm.getByTestId("combatant-token:conditions-hero")
+  await card.getByRole("button", { name: /^Состояния/ }).click()
+  const modal = await modalFrame(gm, "conditions")
+  await modal.getByRole("button", { name: "Отравлен" }).click()
+  await modal
+    .getByRole("region", { name: "Состояния Страж" })
+    .getByRole("button", { name: "Добавить состояние" })
+    .click()
+  await modal.getByLabel("Закрыть окно состояний").click()
+  const icon = card.getByRole("img", { name: "Отравлен" })
+  await icon.hover()
+  const tooltip = gm.getByRole("tooltip")
+  await expect(tooltip).toHaveText("Отравлен")
+  const bounds = await tooltip.boundingBox()
+  expect(bounds).not.toBeNull()
+  expect(bounds!.x).toBeGreaterThanOrEqual(0)
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(360)
+  await gm.mouse.move(350, 10)
+  await expect(tooltip).toHaveCount(0)
+  await icon.focus()
+  await expect(tooltip).toHaveText("Отравлен")
+  await gm.keyboard.press("Escape")
+  await expect(tooltip).toHaveCount(0)
   expect(scene.errors).toEqual([])
 })

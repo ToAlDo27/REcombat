@@ -54,7 +54,15 @@ async function room(page, manifest, item) {
   const local = new Map(),
     scene = {},
     errors = []
-  const state = { items: [item], local, errors, writes: 0, localReads: 0 }
+  const state = {
+    items: [item],
+    local,
+    errors,
+    writes: 0,
+    localReads: 0,
+    tools: [],
+    modes: [],
+  }
   const ref =
     "?obrref=" + encodeURIComponent(Buffer.from(origin + " test-room").toString("base64"))
   const html =
@@ -83,6 +91,14 @@ async function room(page, manifest, item) {
     )
   }
   state.sendItems = () => emit("OBR_SCENE_ITEMS_EVENT_CHANGE", { items: state.items })
+  state.sendTool = (action, event) =>
+    emit(`OBR_TOOL_MODE_EVENT_${action}`, {
+      id: "com.toaldo27.recombat/condition-inspect-mode",
+      context: { activeTool: "com.toaldo27.recombat/condition-inspect", metadata: {} },
+      event,
+    })
+  const sendLocal = () =>
+    emit("OBR_SCENE_LOCAL_EVENT_CHANGE", { items: [...local.values()] })
   page.on("pageerror", e => errors.push(e.message))
   await page.route("**/*", async route => {
     const url = new URL(route.request().url())
@@ -128,6 +144,12 @@ async function room(page, manifest, item) {
         case "OBR_SCENE_LOCAL_GET_ALL_ITEMS":
           state.localReads++
           return { items: board }
+        case "OBR_TOOL_CREATE":
+          state.tools.push(data)
+          return {}
+        case "OBR_TOOL_MODE_CREATE":
+          state.modes.push(data)
+          return {}
         case "OBR_SCENE_ITEMS_UPDATE_ITEMS":
         case "OBR_SCENE_LOCAL_UPDATE_ITEMS":
           for (const patch of data.updates) {
@@ -140,13 +162,15 @@ async function room(page, manifest, item) {
           if (id.includes("_ITEMS_UPDATE_")) {
             assert.ok(++state.writes < 80, "continuous token mirror writes")
             await state.sendItems()
-          }
+          } else await sendLocal()
           return {}
         case "OBR_SCENE_LOCAL_ADD_ITEMS":
           for (const item of data.items) local.set(item.id, ordered(item))
+          await sendLocal()
           return {}
         case "OBR_SCENE_LOCAL_DELETE_ITEMS":
           for (const id of data.ids) local.delete(id)
+          await sendLocal()
           return {}
         case "OBR_SCENE_SET_METADATA":
           Object.assign(scene, ordered(data.update))
@@ -246,6 +270,45 @@ for (const clash of [false, true]) {
           .poll(() => item.metadata["com.toaldo27.recombat/conditions"]?.effects?.length)
           .toBe(1)
         await modal.getByRole("button", { name: "Закрыть окно состояний" }).click()
+        await expect
+          .poll(() =>
+            state.tools.some(
+              tool => tool.id === "com.toaldo27.recombat/condition-inspect",
+            ),
+          )
+          .toBe(true)
+        await expect
+          .poll(() =>
+            state.modes.some(
+              mode => mode.id === "com.toaldo27.recombat/condition-inspect-mode",
+            ),
+          )
+          .toBe(true)
+        const condition = badge("condition-cursed")
+        await state.sendTool("ACTIVATE")
+        await state.sendTool("TOOL_MOVE", {
+          pointerPosition: condition.position,
+          altKey: false,
+          shiftKey: false,
+          ctrlKey: false,
+          metaKey: false,
+        })
+        await expect
+          .poll(
+            () =>
+              [...state.local.values()].find(
+                i => i.name === "REcombat · подсказка состояния",
+              )?.text.plainText,
+          )
+          .toBe("Проклят")
+        await state.sendTool("DEACTIVATE")
+        await expect
+          .poll(() =>
+            [...state.local.values()].some(
+              i => i.name === "REcombat · подсказка состояния",
+            ),
+          )
+          .toBe(false)
       }
       // The bundled SDK receives a movement event before the simulated host
       // updates its bounds. Every existing marker must follow the token.
