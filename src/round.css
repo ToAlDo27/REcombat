@@ -1,6 +1,5 @@
-:root {
-  color-scheme: dark;
-}
+/* Owlbear's iframe uses the normal color scheme. Forcing dark here makes its
+   browser canvas opaque, even when the document background is transparent. */
 * {
   box-sizing: border-box;
 }

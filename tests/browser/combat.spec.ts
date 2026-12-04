@@ -86,6 +86,20 @@ test("combat register fits a 400px viewport and retains keyboard editing", async
   await expect(
     page.getByLabel("КЗ Длинное имя героя из северных земель", { exact: true }),
   ).toHaveValue("17")
+  for (const width of [320, 400, 520]) {
+    await page.setViewportSize({ width, height: 900 })
+    const card = rows(page).first()
+    const button = card.getByRole("button", { name: /^Состояния/ })
+    const bounds = await card.boundingBox()
+    const buttonBounds = await button.boundingBox()
+    expect(bounds).not.toBeNull()
+    expect(buttonBounds).not.toBeNull()
+    expect(buttonBounds!.x).toBeGreaterThanOrEqual(bounds!.x + 10)
+    expect(buttonBounds!.x + buttonBounds!.width).toBeLessThanOrEqual(
+      bounds!.x + bounds!.width - 10,
+    )
+  }
+  await page.setViewportSize({ width: 400, height: 900 })
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true)

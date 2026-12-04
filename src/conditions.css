@@ -33,6 +33,7 @@
   gap: 5px;
   align-items: center;
   margin-top: 7px;
+  padding: 0 12px 10px;
 }
 .condition-card-action button {
   font-size: 11px;
@@ -41,6 +42,8 @@
 .condition-card-label {
   color: var(--muted);
   font-size: 11px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .token-tabs {
   display: flex;
