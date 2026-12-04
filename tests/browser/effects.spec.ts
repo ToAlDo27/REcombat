@@ -118,6 +118,65 @@ test("token stats and turn halo survive a reload without shared drawings", async
   expect(scene.errors).toEqual([])
 })
 
+test("both clients keep every local marker with a moving token", async ({ context }) => {
+  const scene = new SharedScene()
+  scene.items = [structuredClone(token)]
+  const gm = await scene.page(context, "Мастер", "GM")
+  const player = await scene.page(context, "Игрок", "PLAYER")
+  await Promise.all([mountBackground(gm), mountBackground(player)])
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.selection = ["wolf-token"]
+  })
+  await gm.getByRole("button", { name: "＋ Выделенные токены", exact: true }).click()
+  await expect(rows(player)).toHaveCount(1)
+  await gm.getByRole("button", { name: /^Начать бой/ }).click()
+  for (const page of [gm, player]) {
+    await expect
+      .poll(async () => (await localItems(page)).length)
+      .toBeGreaterThanOrEqual(9)
+    await expect.poll(async () => (await rings(page)).length).toBe(1)
+  }
+  const before = await Promise.all([gm, player].map(localItems))
+  const move = async (position: { x: number; y: number }) => {
+    scene.items = scene.items.map(item => ({ ...item, position }))
+    await Promise.all(
+      [gm, player].map(page =>
+        page.evaluate(
+          items => (window as MockWindow).__obrMock.receiveItems(items),
+          scene.items,
+        ),
+      ),
+    )
+  }
+  const check = async (dx: number, dy: number) => {
+    for (const [index, page] of [gm, player].entries()) {
+      await expect
+        .poll(async () => {
+          const now = await localItems(page)
+          return (
+            before[index].length === now.length &&
+            before[index].every(old => {
+              const current = now.find(item => item.id === old.id)
+              return (
+                current &&
+                Math.abs(current.position.x - old.position.x - dx) < 0.001 &&
+                Math.abs(current.position.y - old.position.y - dy) < 0.001
+              )
+            })
+          )
+        })
+        .toBe(true)
+    }
+  }
+  await move({ x: 700, y: 450 })
+  await check(400, 150)
+  await move({ x: 350, y: 600 })
+  await move({ x: 300, y: 300 })
+  await check(0, 0)
+  expect(scene.errors).toEqual([])
+})
+
 test("temporary AC syncs across players and changes the token shield until its rounds expire", async ({
   context,
 }) => {

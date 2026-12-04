@@ -247,6 +247,42 @@ for (const clash of [false, true]) {
           .toBe(1)
         await modal.getByRole("button", { name: "Закрыть окно состояний" }).click()
       }
+      // The bundled SDK receives a movement event before the simulated host
+      // updates its bounds. Every existing marker must follow the token.
+      const markers = [...state.local.values()].filter(i => i.attachedTo === item.id)
+      const positions = new Map(markers.map(i => [i.id, { ...i.position }]))
+      const originalPosition = { ...item.position }
+      item.position = { x: originalPosition.x + 180, y: originalPosition.y - 90 }
+      await state.sendItems()
+      await expect
+        .poll(() =>
+          markers.every(({ id }) => {
+            const current = state.local.get(id)
+            const before = positions.get(id)
+            return (
+              current &&
+              Math.abs(current.position.x - before.x - 180) < 0.001 &&
+              Math.abs(current.position.y - before.y + 90) < 0.001
+            )
+          }),
+        )
+        .toBe(true)
+      item.position = originalPosition
+      await state.sendItems()
+      await expect
+        .poll(() =>
+          markers.every(({ id }) => {
+            const current = state.local.get(id)
+            const before = positions.get(id)
+            return (
+              current &&
+              Math.abs(current.position.x - before.x) < 0.001 &&
+              Math.abs(current.position.y - before.y) < 0.001
+            )
+          }),
+        )
+        .toBe(true)
+      assert.equal(state.local.size, markers.length)
       const full = width()
       if (!clash) await panel.getByLabel("Параметры Манекен", { exact: true }).click()
       if (!clash) {

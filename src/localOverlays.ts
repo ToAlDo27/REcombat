@@ -16,6 +16,30 @@ interface SceneView {
   items: Item[]
 }
 
+type CachedBounds = {
+  geometry: string
+  position: Item["position"]
+  value: BoundingBox
+}
+
+const geometryOf = (token: Item) =>
+  JSON.stringify([
+    token.rotation,
+    token.scale,
+    "image" in token && token.image,
+    "grid" in token && token.grid,
+  ])
+
+/** A translation does not change the size or shape of an axis-aligned box. */
+function translateBounds(box: BoundingBox, dx: number, dy: number): BoundingBox {
+  return {
+    ...box,
+    min: { x: box.min.x + dx, y: box.min.y + dy },
+    max: { x: box.max.x + dx, y: box.max.y + dy },
+    center: { x: box.center.x + dx, y: box.center.y + dy },
+  }
+}
+
 export interface OverlayTools {
   base(view: SceneView, token: Item, kind: string, position: Item["position"]): Item
   getBounds(token: Item): Promise<BoundingBox>
@@ -29,7 +53,7 @@ export function localOverlays<View extends SceneView>(
   const owned = (item: Item) => !!item.metadata[marker]
   const owner = crypto.randomUUID()
   const ids = new Map<string, string>()
-  const bounds = new Map<string, { geometry: string; value: BoundingBox }>()
+  const bounds = new Map<string, CachedBounds>()
   let latest: View | undefined
   let version = 0
   let activeScene: string | undefined
@@ -38,6 +62,7 @@ export function localOverlays<View extends SceneView>(
   let lastError: unknown
   let retry: ReturnType<typeof setTimeout> | undefined
   let retryDelay = 250
+  let handledVersion = -1
 
   const idFor = (key: string) => {
     let id = ids.get(key)
@@ -78,22 +103,40 @@ export function localOverlays<View extends SceneView>(
 
   async function getBounds(token: Item) {
     // The host accounts for image DPI, grid offset, rotation and non-uniform scale.
-    const geometry = JSON.stringify([
-      token.position,
-      token.rotation,
-      token.scale,
-      "image" in token && token.image,
-      "grid" in token && token.grid,
-    ])
+    const geometry = geometryOf(token)
     const cached = bounds.get(token.id)
-    if (cached?.geometry === geometry) return cached.value
+    if (cached?.geometry === geometry)
+      return translateBounds(
+        cached.value,
+        token.position.x - cached.position.x,
+        token.position.y - cached.position.y,
+      )
     const value = await sdk.scene.items.getItemBounds([token.id])
     if (
-      ![value.width, value.height, value.center.x, value.center.y].every(Number.isFinite)
+      ![
+        value.width,
+        value.height,
+        value.center.x,
+        value.center.y,
+        value.min.x,
+        value.min.y,
+        value.max.x,
+        value.max.y,
+      ].every(Number.isFinite)
     ) {
       throw new Error("Некорректные границы токена")
     }
-    bounds.set(token.id, { geometry, value })
+    // A late answer from an outdated snapshot must not become the reference
+    // for subsequent movement or for a different scene.
+    const current = latest?.items.find(item => item.id === token.id)
+    if (
+      current &&
+      latest?.ready &&
+      geometryOf(current) === geometry &&
+      current.position.x === token.position.x &&
+      current.position.y === token.position.y
+    )
+      bounds.set(token.id, { geometry, position: { ...token.position }, value })
     return value
   }
 
@@ -155,11 +198,11 @@ export function localOverlays<View extends SceneView>(
   function schedule() {
     if (running || destroyed) return
     running = (async () => {
-      let handled = -1
-      while (!destroyed && latest && handled !== version) {
-        handled = version
+      while (!destroyed && latest && handledVersion !== version) {
+        const revision = version
+        const snapshot = latest
         try {
-          await reconcile(latest, handled)
+          await reconcile(snapshot, revision)
           lastError = undefined
           retryDelay = 250
         } catch (error) {
@@ -184,9 +227,12 @@ export function localOverlays<View extends SceneView>(
             retryDelay = Math.min(8000, retryDelay * 2)
           }
         }
+        handledVersion = revision
       }
     })().finally(() => {
       running = undefined
+      // Do not lose an update that arrived as the reconciliation loop ended.
+      if (!destroyed && latest && handledVersion !== version) schedule()
     })
   }
 

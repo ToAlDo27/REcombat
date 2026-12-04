@@ -1,7 +1,7 @@
 {
   "name": "REcombat",
   "description": "Инициатива, здоровье, состояния и раунды на столе Owlbear Rodeo.",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "manifest_version": 1,
   "icon": "/icon.svg",
   "author": "ToAlDo27",

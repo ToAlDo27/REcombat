@@ -325,6 +325,130 @@ describe("local token overlays", () => {
     await renderer.destroy()
   })
 
+  it("moves every marker when the host still reports the previous token bounds", async () => {
+    const state = fixture()
+    state.combatants[0].conditions = [
+      {
+        id: "poison",
+        condition: "poisoned",
+        source: "",
+        duration: null,
+        remaining: null,
+        timing: "round",
+      },
+    ]
+    const mock = host()
+    const renderer = createOverlayRenderer(mock.sdk as never)
+    renderer.render(state)
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(11))
+    const original = new Map(mock.items().map(item => [item.name, { ...item.position }]))
+    // getItemBounds deliberately stays at the old location, as can happen
+    // when the scene notification arrives before the host's bounds update.
+    const moved = structuredClone(state)
+    moved.items[0].position = { x: 800, y: 180 }
+    renderer.render(moved)
+    await vi.waitFor(() => {
+      for (const item of mock.items()) {
+        const before = original.get(item.name)!
+        expect(item.position.x).toBeCloseTo(before.x + 600)
+        expect(item.position.y).toBeCloseTo(before.y - 120)
+      }
+    })
+    expect(
+      mock
+        .items()
+        .map(item => item.name)
+        .sort(),
+    ).toEqual([...original.keys()].sort())
+    expect(mock.shared.getItemBounds).toHaveBeenCalledTimes(1)
+
+    // A burst of movement must converge on the final position, and returning
+    // to the start must not accumulate a second copy of the displacement.
+    for (const position of [
+      { x: 300, y: 450 },
+      { x: 430, y: 120 },
+      { x: 200, y: 300 },
+    ]) {
+      const step = structuredClone(state)
+      step.items[0].position = position
+      renderer.render(step)
+    }
+    await vi.waitFor(() => {
+      for (const item of mock.items()) {
+        const before = original.get(item.name)!
+        expect(item.position.x).toBeCloseTo(before.x)
+        expect(item.position.y).toBeCloseTo(before.y)
+      }
+    })
+    expect(mock.items()).toHaveLength(original.size)
+    expect(mock.shared.getItemBounds).toHaveBeenCalledTimes(1)
+    await renderer.destroy()
+  })
+
+  it("recalculates bounds after a token is resized or rotated", async () => {
+    const state = fixture()
+    const mock = host()
+    const renderer = createOverlayRenderer(mock.sdk as never)
+    renderer.render(state)
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(9))
+    const before = named(mock.items(), "hp-value").position
+    const resized = structuredClone(state)
+    resized.items[0].position = { x: 400, y: 500 }
+    resized.items[0].scale = { x: 2, y: 1 }
+    resized.items[0].rotation = 90
+    mock.shared.getItemBounds.mockResolvedValueOnce({
+      min: { x: 350, y: 400 },
+      max: { x: 450, y: 600 },
+      center: { x: 400, y: 500 },
+      width: 100,
+      height: 200,
+    })
+    renderer.render(resized)
+    await vi.waitFor(() => expect(mock.shared.getItemBounds).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() =>
+      expect(named(mock.items(), "hp-value").position.y).toBeGreaterThan(before.y + 200),
+    )
+    await renderer.destroy()
+  })
+
+  it("discards a late bounds response for a token that moved during a resize", async () => {
+    const state = fixture()
+    const mock = host()
+    const renderer = createOverlayRenderer(mock.sdk as never)
+    renderer.render(state)
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(9))
+    const before = { ...named(mock.items(), "hp-value").position }
+    const oldBox = await mock.shared.getItemBounds()
+    let finish!: (box: typeof oldBox) => void
+    mock.shared.getItemBounds.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve
+        }),
+    )
+    mock.shared.getItemBounds.mockResolvedValueOnce({
+      ...oldBox,
+      min: { x: 750, y: 130 },
+      max: { x: 850, y: 230 },
+      center: { x: 800, y: 180 },
+    })
+    const resized = structuredClone(state)
+    resized.items[0].rotation = 90
+    renderer.render(resized)
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"))
+    const moved = structuredClone(resized)
+    moved.items[0].position = { x: 800, y: 180 }
+    renderer.render(moved)
+    finish(oldBox)
+    await vi.waitFor(() => {
+      const current = named(mock.items(), "hp-value").position
+      expect(current.x).toBeCloseTo(before.x + 600)
+      expect(current.y).toBeCloseTo(before.y - 120)
+    })
+    expect(mock.shared.getItemBounds).toHaveBeenCalledTimes(4)
+    await renderer.destroy()
+  })
+
   it("omits invisible tokens and hidden NPC stats for players", async () => {
     const state = fixture()
     const mock = host()
