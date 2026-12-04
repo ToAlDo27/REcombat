@@ -30,4 +30,18 @@ describe("portable token profiles", () => {
       initiative: null,
     })
   })
+
+  it("validates and preserves a temporary AC and its remaining rounds", () => {
+    const effect = { value: 0, duration: 3, remaining: 2 }
+    expect(normalizeTokenPatch({ temporaryAc: effect })).toEqual({ temporaryAc: effect })
+    expect(normalizeTokenPatch({ temporaryAc: null })).toEqual({ temporaryAc: null })
+    for (const invalid of [
+      { ...effect, value: 41 },
+      { ...effect, value: 1.5 },
+      { ...effect, remaining: 0 },
+      { ...effect, remaining: 4 },
+      { ...effect, duration: 0 },
+    ])
+      expect(normalizeTokenPatch({ temporaryAc: invalid })).toBeNull()
+  })
 })

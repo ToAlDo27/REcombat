@@ -5,6 +5,7 @@ import type {
   Operation,
   RollResult,
   Settings,
+  TokenProfile,
 } from "./types"
 import {
   normalizeTokenPatch,
@@ -279,6 +280,10 @@ export function normalizeOperation(value: unknown): Operation | null {
       return text(value.id, 250) && number(value.delta, -2_000_000, 1_000_000)
         ? { ...base, kind: "hp", id: value.id, delta: value.delta }
         : null
+    case "temporaryAcValue":
+      return text(value.id, 250) && integer(value.value, 0, 40)
+        ? { ...base, kind: "temporaryAcValue", id: value.id, value: value.value }
+        : null
     case "remove":
       return text(value.id, 250) ? { ...base, kind: "remove", id: value.id } : null
     case "roll": {
@@ -326,6 +331,22 @@ function changeHealth(c: Combatant, delta: number) {
   const absorbed = Math.min(c.tempHp ?? 0, Math.max(0, -delta))
   if (absorbed) c.tempHp = (c.tempHp ?? 0) - absorbed
   c.hp = Math.max(0, Math.min(c.maxHp, c.hp + delta + absorbed))
+}
+
+/** Count only accepted round changes; keeping an expired effect during replay
+ * lets Previous/Next restore it without consuming the same round twice. */
+function shiftTemporaryAc(profile: TokenProfile, rounds: number) {
+  const effect = profile.temporaryAc
+  if (effect)
+    profile.temporaryAc = {
+      ...effect,
+      remaining: Math.min(effect.duration, effect.remaining - rounds),
+    }
+}
+function visibleTemporaryAc<T extends TokenProfile>(profile: T): T {
+  return profile.temporaryAc && profile.temporaryAc.remaining <= 0
+    ? { ...profile, temporaryAc: null }
+    : profile
 }
 
 /** A unique metadata key per operation avoids read/modify/write roster races. */
@@ -401,6 +422,14 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         }
         break
       }
+      case "temporaryAcValue": {
+        const c = roster.get(op.id)
+        if (c?.temporaryAc && c.temporaryAc.remaining > 0) {
+          c.temporaryAc = { ...c.temporaryAc, value: op.value }
+          remember(c)
+        }
+        break
+      }
       case "roll": {
         const c = roster.get(op.id)
         if (c) {
@@ -444,6 +473,25 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
           state.turn.eventId === op.expectedEventId &&
           (!op.active || (!!op.combatantId && roster.has(op.combatantId)))
         ) {
+          if (state.turn.active && op.active) {
+            const elapsed = op.round - state.turn.round
+            if (elapsed) {
+              for (const profile of profiles.values()) shiftTemporaryAc(profile, elapsed)
+              for (const combatant of roster.values()) {
+                const profile = combatant.tokenId && profiles.get(combatant.tokenId)
+                if (profile) combatant.temporaryAc = profile.temporaryAc
+                else shiftTemporaryAc(combatant, elapsed)
+              }
+            }
+          } else if (state.turn.active && !op.active) {
+            // Expired effects must not reappear when a later combat starts at round 1.
+            for (const profile of profiles.values())
+              if (profile.temporaryAc && profile.temporaryAc.remaining <= 0)
+                profile.temporaryAc = null
+            for (const combatant of roster.values())
+              if (combatant.temporaryAc && combatant.temporaryAc.remaining <= 0)
+                combatant.temporaryAc = null
+          }
           state.turn = {
             active: op.active,
             combatantId: op.active ? op.combatantId : null,
@@ -454,9 +502,11 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         break
     }
   }
-  state.combatants = [...roster.values()]
+  state.combatants = [...roster.values()].map(visibleTemporaryAc)
   state.removedTokenIds = [...removed]
-  state.tokenProfiles = Object.fromEntries(profiles)
+  state.tokenProfiles = Object.fromEntries(
+    [...profiles].map(([id, profile]) => [id, visibleTemporaryAc(profile)]),
+  )
   if (!state.combatants.length) {
     state.turn.active = false
     state.turn.combatantId = null

@@ -91,8 +91,10 @@ export function TokenWindow() {
                     {profile.hp}/{profile.maxHp}
                   </b>
                 </span>
-                <span>
-                  КЗ <b>{profile.ac}</b>
+                <span className={profile.temporaryAc ? "temporary-ac-value" : undefined}>
+                  КЗ <b>{profile.temporaryAc?.value ?? profile.ac}</b>
+                  {profile.temporaryAc &&
+                    ` (временно, ${profile.temporaryAc.remaining} р.)`}
                 </span>
                 <span>
                   Инициатива <b>{profile.initiative ?? "—"}</b>

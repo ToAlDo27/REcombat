@@ -4,6 +4,7 @@ import OBR from "@owlbear-rodeo/sdk"
 import { store } from "./store"
 import { canControl, canEdit, orderedCombatants } from "./model"
 import { AudioControls } from "./AudioControls"
+import { TemporaryAcControl } from "./TemporaryAcControl"
 import TokenEditor from "./TokenEditor"
 import { readTokenProfile } from "./tokenData"
 import pkg from "../package.json"
@@ -216,12 +217,24 @@ function CombatantCard({
                 />
               </div>
             </div>
-            <label className="ac-stat">
-              <span title="Класс защиты">КЗ</span>
+            <label className={`ac-stat${c.temporaryAc ? " temporary" : ""}`}>
+              <span title={c.temporaryAc ? "Временный класс защиты" : "Класс защиты"}>
+                КЗ
+              </span>
               <Field
                 label={`КЗ ${c.name}`}
-                value={c.ac}
-                save={value => patch("ac", value)}
+                value={c.temporaryAc?.value ?? c.ac}
+                save={value => {
+                  if (!c.temporaryAc) return patch("ac", value)
+                  if (!value) return
+                  perform(
+                    store.dispatch({
+                      kind: "temporaryAcValue",
+                      id: c.id,
+                      value: Number(value),
+                    }),
+                  )
+                }}
                 disabled={!editable}
               />
             </label>
@@ -241,6 +254,12 @@ function CombatantCard({
             <i style={{ width: `${Math.min(100, (c.hp / c.maxHp) * 100)}%` }} />
           </div>
           {(c.tempHp ?? 0) > 0 && <span>Временные ХП +{c.tempHp}</span>}
+          {c.temporaryAc && (
+            <span className="temporary-ac-status">
+              Временное КЗ {c.temporaryAc.value} · осталось раундов:{" "}
+              {c.temporaryAc.remaining} · основное КЗ {c.ac}
+            </span>
+          )}
         </div>
       )}
       {c.lastRoll && (
@@ -298,6 +317,31 @@ function CombatantCard({
                 label={`Временные ХП ${c.name}`}
                 value={c.tempHp ?? 0}
                 save={value => patch("tempHp", value)}
+                disabled={!editable}
+              />
+            </label>
+          )}
+          {!hidden && (
+            <TemporaryAcControl
+              name={c.name}
+              effect={c.temporaryAc}
+              disabled={!editable}
+              onChange={temporaryAc =>
+                store.dispatch({
+                  kind: "patch",
+                  id: c.id,
+                  patch: { temporaryAc },
+                })
+              }
+            />
+          )}
+          {!hidden && c.temporaryAc && (
+            <label>
+              Основное КЗ
+              <Field
+                label={`Основное КЗ ${c.name}`}
+                value={c.ac}
+                save={value => patch("ac", value)}
                 disabled={!editable}
               />
             </label>

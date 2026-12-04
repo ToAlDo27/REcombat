@@ -64,7 +64,11 @@ test("token stats and turn halo survive a reload without shared drawings", async
   await edit(page, "Инициатива Волк", "20")
   await edit(page, "Инициатива Лучник", "10")
   await expect.poll(async () => JSON.stringify(await labels(page))).toContain("27/30")
-  await expect.poll(async () => (await labels(page)).find(item => item.name.endsWith("shield-value"))).toMatchObject({text: {plainText: "15"}})
+  await expect
+    .poll(async () =>
+      (await labels(page)).find(item => item.name.endsWith("shield-value")),
+    )
+    .toMatchObject({ text: { plainText: "15" } })
   await page.getByRole("button", { name: /^Начать бой/ }).click()
   await expect
     .poll(async () => (await rings(page)).map(item => item.attachedTo))
@@ -110,6 +114,94 @@ test("token stats and turn halo survive a reload without shared drawings", async
   expect(
     (await localItems(page)).every((item: Item) => item.attachedTo === token.id),
   ).toBe(true)
+  scene.assertAtomicWrites()
+  expect(scene.errors).toEqual([])
+})
+
+test("temporary AC syncs across players and changes the token shield until its rounds expire", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [structuredClone(token)]
+  const gm = await scene.page(context, "Мастер", "GM")
+  const player = await scene.page(context, "Игрок", "PLAYER")
+  await gm.setViewportSize({ width: 400, height: 900 })
+  await Promise.all([mountBackground(gm), mountBackground(player)])
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.selection = ["wolf-token"]
+  })
+  await gm.getByRole("button", { name: "＋ Выделенные токены", exact: true }).click()
+  await expect(rows(player)).toHaveCount(1)
+  await add(gm, "Лучник")
+  await edit(gm, "КЗ Волк", "15")
+  await edit(gm, "Инициатива Волк", "20")
+  await edit(gm, "Инициатива Лучник", "10")
+  await gm.getByRole("button", { name: /^Начать бой/ }).click()
+  await gm.getByLabel("Параметры Волк").click()
+  const effect = gm.getByRole("region", { name: "Временное КЗ Волк" })
+  await effect.getByLabel("Временное КЗ Волк", { exact: true }).fill("41")
+  await effect.getByRole("button", { name: "Применить временное КЗ" }).click()
+  await expect(effect.getByRole("alert")).toContainText("от 0 до 40")
+  await expect(gm.getByLabel("КЗ Волк", { exact: true })).toHaveValue("15")
+  await effect.getByLabel("Временное КЗ Волк", { exact: true }).fill("21")
+  await effect.getByLabel("Раунды временного КЗ Волк", { exact: true }).fill("2")
+  await effect.getByRole("button", { name: "Применить временное КЗ" }).click()
+  for (const page of [gm, player]) {
+    await expect(page.getByLabel("КЗ Волк", { exact: true })).toHaveValue("21")
+    await expect(
+      page.getByText("Временное КЗ 21 · осталось раундов: 2 · основное КЗ 15"),
+    ).toBeVisible()
+    await expect
+      .poll(async () =>
+        (await localItems(page)).find(item => item.name.endsWith("shield")),
+      )
+      .toMatchObject({ style: { fillColor: "#2375c4" } })
+  }
+  expect(
+    await gm.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true)
+  await gm.screenshot({
+    path: "test-results/recombat-temporary-ac-400.png",
+    fullPage: true,
+  })
+  await edit(player, "КЗ Волк", "20")
+  await expect(
+    gm.getByText("Временное КЗ 20 · осталось раундов: 2 · основное КЗ 15"),
+  ).toBeVisible()
+  await edit(gm, "КЗ Волк", "21")
+  await expect(player.getByLabel("КЗ Волк", { exact: true })).toHaveValue("21")
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  await expect(
+    gm.getByText("Временное КЗ 21 · осталось раундов: 2 · основное КЗ 15"),
+  ).toBeVisible()
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  await expect(
+    player.getByText("Временное КЗ 21 · осталось раундов: 1 · основное КЗ 15"),
+  ).toBeVisible()
+  await edit(gm, "Основное КЗ Волк", "17")
+  await expect(player.getByLabel("КЗ Волк", { exact: true })).toHaveValue("21")
+  await expect(gm.locator(".sync")).toHaveText("● Сохранено")
+  await Promise.all([gm.reload(), player.reload()])
+  await Promise.all([mountBackground(gm), mountBackground(player)])
+  await expect(
+    player.getByText("Временное КЗ 21 · осталось раундов: 1 · основное КЗ 17"),
+  ).toBeVisible()
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  for (const page of [gm, player]) {
+    await expect(page.getByLabel("КЗ Волк", { exact: true })).toHaveValue("17")
+    await expect
+      .poll(async () =>
+        (await localItems(page)).find(item => item.name.endsWith("shield")),
+      )
+      .toMatchObject({ style: { fillColor: "#607180" } })
+  }
+  await expect.poll(() => readTokenProfile(scene.items[0]).temporaryAc).toBeNull()
+  await gm.getByRole("button", { name: "Предыдущий ход" }).click()
+  await expect(player.getByLabel("КЗ Волк", { exact: true })).toHaveValue("21")
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  await expect(player.getByLabel("КЗ Волк", { exact: true })).toHaveValue("17")
   scene.assertAtomicWrites()
   expect(scene.errors).toEqual([])
 })

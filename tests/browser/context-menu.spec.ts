@@ -71,8 +71,7 @@ const snapshot = (page: Page): Promise<Snapshot> =>
 
 const clickMenu = (page: Page, id: string, itemIds = [TOKEN_ID]) =>
   page.evaluate(
-    ({ id, itemIds }) =>
-      (window as MenuWindow).__obrMock.clickContextMenu(id, itemIds),
+    ({ id, itemIds }) => (window as MenuWindow).__obrMock.clickContextMenu(id, itemIds),
     { id, itemIds },
   )
 
@@ -175,17 +174,39 @@ test("background token menus add once across clients and edit a real token modal
   await expect(form.getByLabel("Класс защиты", { exact: true })).toHaveValue("14")
   await expect(form.getByLabel("Бонус инициативы", { exact: true })).toHaveValue("3")
   await expect(form.getByLabel("Инициатива", { exact: true })).toHaveValue("17")
+  const effect = form.getByRole("region", { name: "Временное КЗ Страж" })
+  await effect.getByLabel("Временное КЗ Страж", { exact: true }).fill("22")
+  await effect.getByLabel("Раунды временного КЗ Страж", { exact: true }).fill("3")
+  await effect.getByLabel("Раунды временного КЗ Страж", { exact: true }).press("Enter")
+  await expect(effect.getByRole("button", { name: "Снять эффект" })).toBeVisible()
+  await expect
+    .poll(async () => (await snapshot(player)).combatants[0])
+    .toMatchObject({
+      ac: 14,
+      temporaryAc: { value: 22, duration: 3, remaining: 3 },
+    })
+  await effect.getByRole("button", { name: "Снять эффект" }).click()
+  await expect
+    .poll(async () => (await snapshot(player)).combatants[0].temporaryAc)
+    .toBeNull()
+  await expect(form).toBeVisible()
   await form.getByLabel("Текущие ХП", { exact: true }).fill("12")
   await form.getByLabel("Класс защиты", { exact: true }).fill("16")
   await form.getByLabel("Бонус инициативы", { exact: true }).fill("5")
   await form.getByLabel("Инициатива", { exact: true }).fill("22")
-  await master.screenshot({ path: "test-results-menu/token-modal-560px.png", fullPage: true })
+  await master.screenshot({
+    path: "test-results-menu/token-modal-560px.png",
+    fullPage: true,
+  })
   await master.setViewportSize({ width: 400, height: 1050 })
   expect(await modal.evaluate(() => innerWidth)).toBe(400)
   expect(
     await modal.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true)
-  await master.screenshot({ path: "test-results-menu/token-modal-400px.png", fullPage: true })
+  await master.screenshot({
+    path: "test-results-menu/token-modal-400px.png",
+    fullPage: true,
+  })
   await form.getByRole("button", { name: "Сохранить карточку", exact: true }).click()
   await expect
     .poll(() => scene.items[0].metadata[PROFILE_KEY])

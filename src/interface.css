@@ -550,6 +550,60 @@ footer a {
 .combatant-details-content .confirm {
   grid-column: 1 / -1;
 }
+.ac-stat.temporary input,
+.temporary-ac-value {
+  color: #8ed3ff;
+}
+.ac-stat.temporary input {
+  border-color: #4a9bd7;
+  background: #172f43;
+}
+.health-display .temporary-ac-status {
+  color: #8ed3ff;
+}
+.temporary-ac {
+  grid-column: 1 / -1;
+  padding: 10px;
+  border: 1px solid #455b6a;
+  border-radius: 6px;
+  background: #202a30;
+}
+.temporary-ac strong {
+  color: #b6dfff;
+  font-size: 12px;
+}
+.temporary-ac-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.temporary-ac-fields label {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+}
+.temporary-ac-fields input {
+  width: 100%;
+  margin-top: 4px;
+}
+.temporary-ac p {
+  color: #c3ced4;
+  font-size: 11px;
+  margin: 7px 0;
+}
+.temporary-ac p.error {
+  color: #ffb7a6;
+}
+.temporary-ac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.temporary-ac-actions button {
+  padding: 7px 9px;
+  font-size: 11px;
+}
 @media (max-width: 350px) {
   .stats {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 45px;

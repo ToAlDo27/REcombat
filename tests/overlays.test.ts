@@ -118,10 +118,35 @@ function host(initial: Item[] = []) {
   return { sdk: { scene: { local, items: shared } }, local, shared, items: () => items }
 }
 
-const named = (items: Item[], kind: string) => items.find(i => i.name === "REcombat · " + kind)!
+const named = (items: Item[], kind: string) =>
+  items.find(i => i.name === "REcombat · " + kind)!
 
 describe("local token overlays", () => {
   beforeEach(() => vi.restoreAllMocks())
+
+  it("shows temporary AC on a blue shield and restores the steel shield after expiry", async () => {
+    const state = fixture()
+    const mock = host()
+    const renderer = createOverlayRenderer(mock.sdk as never)
+    renderer.render(state)
+    await vi.waitFor(() => expect(mock.items()).toHaveLength(9))
+    expect((named(mock.items(), "shield") as Path).style.fillColor).toBe("#607180")
+    const affected = structuredClone(state)
+    affected.combatants[0].temporaryAc = { value: 21, duration: 2, remaining: 2 }
+    renderer.render(affected)
+    await vi.waitFor(() =>
+      expect((named(mock.items(), "shield") as Path).style.fillColor).toBe("#2375c4"),
+    )
+    expect((named(mock.items(), "shield-value") as Text).text.plainText).toBe("21")
+    const expired = structuredClone(affected)
+    expired.combatants[0].temporaryAc = null
+    renderer.render(expired)
+    await vi.waitFor(() =>
+      expect((named(mock.items(), "shield") as Path).style.fillColor).toBe("#607180"),
+    )
+    expect((named(mock.items(), "shield-value") as Text).text.plainText).toBe("16")
+    await renderer.destroy()
+  })
 
   it("shows a configured token's HP/AC before combat and hides all its badges after roster removal", async () => {
     const state = fixture()
@@ -190,7 +215,9 @@ describe("local token overlays", () => {
     })
     renderer.render(moved)
     await vi.waitFor(() =>
-      expect(mock.items().find(item => item.id === labelId)!.position.x).toBeCloseTo(800 - (13 + 48) * 100 / 150),
+      expect(mock.items().find(item => item.id === labelId)!.position.x).toBeCloseTo(
+        800 - ((13 + 48) * 100) / 150,
+      ),
     )
     await renderer.destroy()
   })

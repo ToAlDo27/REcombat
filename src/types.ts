@@ -20,6 +20,11 @@ export interface LssLink {
   url: string
   sync: boolean
 }
+export interface TemporaryAc {
+  value: number
+  duration: number
+  remaining: number
+}
 export interface TokenProfile {
   name: string
   initiative: number | null
@@ -28,6 +33,7 @@ export interface TokenProfile {
   tempHp?: number
   maxHp: number
   ac: number
+  temporaryAc?: TemporaryAc | null
   faction: "pc" | "npc"
   /** null/omitted follows the room setting. */
   rollMode?: RollResult["mode"] | null
@@ -74,6 +80,7 @@ export type Command =
   | { kind: "patch"; id: string; patch: Partial<Omit<Combatant, "id" | "tokenId">> }
   | { kind: "damage"; ids: string[]; amount: number }
   | { kind: "hp"; id: string; delta: number }
+  | { kind: "temporaryAcValue"; id: string; value: number }
   | { kind: "remove"; id: string }
   | { kind: "roll"; id: string; result: RollResult }
   | { kind: "settings"; patch: Partial<Settings> }

@@ -1,4 +1,5 @@
 import type { BoundingBox, Item, Path, Text } from "@owlbear-rodeo/sdk"
+import type { TemporaryAc } from "./types"
 
 const rect = (x: number, y: number, w: number, h: number): Path["commands"] => [
   [0, x, y],
@@ -38,6 +39,7 @@ export function tokenBadges(
     maxHp: number | null
     ac: number | null
     tempHp?: number | null
+    temporaryAc?: TemporaryAc | null
   },
   showHp: boolean,
   showAc: boolean,
@@ -169,24 +171,31 @@ export function tokenBadges(
     }
     if (showAc) {
       const sx = showHp ? x + 66 * scale : box.center.x
-      path("shield", sx, y, shield, "#607180", "#e0e6ea", 1.6, 1003)
+      const effect =
+        values.temporaryAc && values.temporaryAc.remaining > 0 ? values.temporaryAc : null
+      path(
+        "shield",
+        sx,
+        y,
+        shield,
+        effect ? "#2375c4" : "#607180",
+        effect ? "#a8dcff" : "#e0e6ea",
+        1.6,
+        1003,
+      )
       path(
         "shield-facet",
         sx,
         y,
         [[0, 0, -11], [1, 11, -8], [1, 10, 2], [2, 9, 8, 0, 13], [5]],
-        "#354554",
-        "#354554",
+        effect ? "#134582" : "#354554",
+        effect ? "#134582" : "#354554",
         0,
         1004,
       )
+      const ac = effect?.value ?? values.ac
       const armor =
-        values.ac !== null &&
-        Number.isInteger(values.ac) &&
-        values.ac >= 0 &&
-        values.ac <= 40
-          ? String(values.ac)
-          : "—"
+        ac !== null && Number.isInteger(ac) && ac >= 0 && ac <= 40 ? String(ac) : "—"
       text("shield-value", armor, sx, y - 0.8 * scale, 24, 17, 14)
     }
   }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { Item } from "@owlbear-rodeo/sdk"
 import { readTokenProfile, tokenProfileFromCombatant } from "./tokenData"
+import { TemporaryAcControl } from "./TemporaryAcControl"
 import type {
   Combatant,
   Settings,
@@ -188,6 +189,12 @@ export default function TokenEditor({
             </select>
           </label>
         </div>
+        <TemporaryAcControl
+          name={initial.name}
+          effect={initial.temporaryAc}
+          disabled={disabled || saving}
+          onChange={temporaryAc => onSave({ temporaryAc })}
+        />
         {!combatant && (
           <label>
             При добавлении в бой

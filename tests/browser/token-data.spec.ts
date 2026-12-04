@@ -80,6 +80,28 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await form.getByLabel("Бонус инициативы", { exact: true }).fill("4")
   await form.getByLabel("Инициатива", { exact: true }).fill("17")
   await form.getByLabel("Бросок этого токена", { exact: true }).selectOption("advantage")
+  const effect = form.getByRole("region", { name: "Временное КЗ Волк" })
+  await effect.getByLabel("Временное КЗ Волк", { exact: true }).fill("20")
+  await effect.getByLabel("Раунды временного КЗ Волк", { exact: true }).fill("2")
+  await effect.getByRole("button", { name: "Применить временное КЗ" }).click()
+  await expect
+    .poll(() => scene.items[0].metadata[PROFILE_KEY])
+    .toMatchObject({
+      ac: 10,
+      temporaryAc: { value: 20, duration: 2, remaining: 2 },
+    })
+  await expect(form.getByLabel("Класс защиты", { exact: true })).toHaveValue("15")
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as MockWindow).__obrMock.local.find(item => item.name.endsWith("shield")),
+      ),
+    )
+    .toMatchObject({ style: { fillColor: "#2375c4" } })
+  await effect.getByRole("button", { name: "Снять эффект" }).click()
+  await expect
+    .poll(() => scene.items[0].metadata[PROFILE_KEY])
+    .toMatchObject({ temporaryAc: null })
   await expect(form.getByLabel("Персонаж LSS")).toHaveCount(0)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

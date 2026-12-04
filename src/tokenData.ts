@@ -41,6 +41,27 @@ export function normalizeTokenPatch(value: unknown): TokenProfilePatch | null {
       return null
     result[key] = field
   }
+  if (own(value, "temporaryAc")) {
+    const effect = value.temporaryAc
+    if (effect === null) result.temporaryAc = null
+    else {
+      if (
+        !record(effect) ||
+        !finite(effect.value, 0, 40) ||
+        !Number.isInteger(effect.value) ||
+        !finite(effect.duration, 1, 1_000_000) ||
+        !Number.isInteger(effect.duration) ||
+        !finite(effect.remaining, 1, effect.duration) ||
+        !Number.isInteger(effect.remaining)
+      )
+        return null
+      result.temporaryAc = {
+        value: effect.value,
+        duration: effect.duration,
+        remaining: effect.remaining,
+      }
+    }
+  }
   if (own(value, "initiative")) {
     if (value.initiative !== null && !finite(value.initiative, -1_000_000)) return null
     result.initiative = value.initiative
@@ -112,6 +133,9 @@ export function tokenProfileFromCombatant(combatant: Combatant): TokenProfile {
     maxHp,
     ...(combatant.tempHp !== undefined ? { tempHp: combatant.tempHp } : {}),
     ac,
+    ...(combatant.temporaryAc !== undefined
+      ? { temporaryAc: combatant.temporaryAc ? { ...combatant.temporaryAc } : null }
+      : {}),
     bonus,
     initiative,
     faction,
