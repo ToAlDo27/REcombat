@@ -5,7 +5,7 @@ import { PREFIX } from "./types"
 const TOOL_ID = `${PREFIX}/condition-inspect`
 const MODE_ID = `${PREFIX}/condition-inspect-mode`
 const LOCAL_HINT = `${PREFIX}/condition-hover`
-type HoverSdk = Pick<typeof OBR, "tool" | "scene" | "player">
+type HoverSdk = Pick<typeof OBR, "tool" | "scene" | "player" | "viewport">
 
 /** Local hover feedback for the optional Owlbear condition-inspection tool. */
 export async function startConditionHover(sdk: HoverSdk = OBR) {
@@ -17,6 +17,43 @@ export async function startConditionHover(sdk: HoverSdk = OBR) {
   let generation = 0
   let shown: string | undefined
   let queue = Promise.resolve()
+
+  // Labels use screen-sized text. Keep them clear of Owlbear's right toolbar
+  // and flip below the marker when there isn't room above it.
+  const place = async (item: Item, text: string) => {
+    const offset = 14 * Math.abs(item.scale.y)
+    const above = { x: item.position.x, y: item.position.y - offset }
+    let position = above
+    let pointerDirection: "DOWN" | "UP" = "DOWN"
+    let width: number | "AUTO" = "AUTO"
+    try {
+      const [viewportWidth, top, bottom] = await Promise.all([
+        sdk.viewport.getWidth(),
+        sdk.viewport.transformPoint(above),
+        sdk.viewport.transformPoint({ x: item.position.x, y: item.position.y + offset }),
+      ])
+      if (![viewportWidth, top.x, top.y, bottom.y].every(Number.isFinite))
+        throw new Error("Некорректные координаты области просмотра")
+      const context = document.createElement("canvas").getContext("2d")
+      if (context) context.font = "600 14px Roboto, sans-serif"
+      const measured = Math.ceil(context?.measureText(text).width ?? text.length * 9) + 18
+      const available = Math.max(40, viewportWidth - 72)
+      const boxWidth = Math.min(measured, available)
+      if (measured > available) width = available
+      const x = Math.max(
+        8 + boxWidth / 2,
+        Math.min(top.x, viewportWidth - 64 - boxWidth / 2),
+      )
+      pointerDirection = top.y < 42 ? "UP" : "DOWN"
+      position = await sdk.viewport.inverseTransformPoint({
+        x,
+        y: pointerDirection === "DOWN" ? top.y : bottom.y,
+      })
+    } catch {
+      // The scene can close while coordinates are being requested.
+    }
+    return { position, pointerDirection, width }
+  }
 
   const markerAt = (point: Vector2) =>
     candidates.find(
@@ -49,6 +86,8 @@ export async function startConditionHover(sdk: HoverSdk = OBR) {
           revision !== generation
         )
           return
+        const layout = await place(item, text)
+        if (!active || destroyed || revision !== generation) return
         const label: Label = {
           id: crypto.randomUUID(),
           type: "LABEL",
@@ -58,10 +97,7 @@ export async function startConditionHover(sdk: HoverSdk = OBR) {
           lastModifiedUserId: sdk.player.id,
           lastModified: new Date().toISOString(),
           metadata: { [LOCAL_HINT]: true },
-          position: {
-            x: item.position.x + 14 * Math.abs(item.scale.x),
-            y: item.position.y,
-          },
+          position: layout.position,
           scale: { x: 1, y: 1 },
           rotation: 0,
           zIndex: 1100,
@@ -76,7 +112,7 @@ export async function startConditionHover(sdk: HoverSdk = OBR) {
             plainText: text,
             richText: [{ type: "paragraph", children: [{ text }] }],
             type: "PLAIN",
-            width: "AUTO",
+            width: layout.width,
             height: "AUTO",
             style: {
               fontFamily: "Roboto",
@@ -97,7 +133,7 @@ export async function startConditionHover(sdk: HoverSdk = OBR) {
             backgroundColor: "#22231f",
             backgroundOpacity: 0.96,
             cornerRadius: 5,
-            pointerDirection: "LEFT",
+            pointerDirection: layout.pointerDirection,
             pointerHeight: 4,
             pointerWidth: 4,
           },

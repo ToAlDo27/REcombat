@@ -335,7 +335,13 @@ const OBR = {
     getTheme: async () => ({ mode: "DARK" }),
     onChange: noSubscription,
   },
-  viewport: { animateTo: noop, getWidth: async () => 1200, getHeight: async () => 800 },
+  viewport: {
+    animateTo: noop,
+    getWidth: async () => 1200,
+    getHeight: async () => 800,
+    transformPoint: async (point: { x: number; y: number }) => point,
+    inverseTransformPoint: async (point: { x: number; y: number }) => point,
+  },
   broadcast: {
     sendMessage: async (
       channel: string,

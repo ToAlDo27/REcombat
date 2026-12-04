@@ -144,6 +144,11 @@ async function room(page, manifest, item) {
         case "OBR_SCENE_LOCAL_GET_ALL_ITEMS":
           state.localReads++
           return { items: board }
+        case "OBR_VIEWPORT_GET_WIDTH":
+          return { width: 360 }
+        case "OBR_VIEWPORT_TRANSFORM_POINT":
+        case "OBR_VIEWPORT_INVERSE_TRANSFORM_POINT":
+          return { point: data.point }
         case "OBR_TOOL_CREATE":
           state.tools.push(data)
           return {}
@@ -301,6 +306,11 @@ for (const clash of [false, true]) {
               )?.text.plainText,
           )
           .toBe("Проклят")
+        const hint = [...state.local.values()].find(
+          i => i.name === "REcombat · подсказка состояния",
+        )
+        assert.equal(hint.style.pointerDirection, "UP")
+        assert.ok(hint.position.x > 0 && hint.position.x < 296)
         await state.sendTool("DEACTIVATE")
         await expect
           .poll(() =>
