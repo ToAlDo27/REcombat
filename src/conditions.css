@@ -39,11 +39,47 @@
   font-size: 11px;
   padding: 5px 8px;
 }
-.condition-card-label {
-  color: var(--muted);
-  font-size: 11px;
+.condition-card-icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
-  overflow-wrap: anywhere;
+}
+.condition-card-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 1px solid #e3d3ad;
+  border-radius: 3px;
+  color: #fff4db;
+  background: #343329;
+}
+.condition-card-icon.effect {
+  border-color: #e3b2db;
+  background: #4e344d;
+}
+.condition-card-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.condition-card-icon small {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 10px;
+  height: 10px;
+  padding: 0 1px;
+  border: 1px solid #d8caa7;
+  border-radius: 50%;
+  background: #171b18;
+  font-size: 7px;
+  font-weight: 800;
+  line-height: 1;
 }
 .token-tabs {
   display: flex;

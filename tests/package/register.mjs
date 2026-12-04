@@ -239,9 +239,9 @@ for (const clash of [false, true]) {
         await modal.getByRole("button", { name: "Проклят" }).click()
         await conditions.getByLabel("Источник состояния Манекен").fill("Кольцо")
         await conditions.getByRole("button", { name: "Добавить состояние" }).click()
-        await expect
-          .poll(() => badge("condition-label-cursed")?.text.plainText)
-          .toBe("ПРК")
+        await expect.poll(() => badge("condition-icon-cursed")?.type).toBe("PATH")
+        assert.ok(badge("condition-icon-cursed").commands.length > 0)
+        assert.equal(badge("condition-label-cursed"), undefined)
         await expect
           .poll(() => item.metadata["com.toaldo27.recombat/conditions"]?.effects?.length)
           .toBe(1)

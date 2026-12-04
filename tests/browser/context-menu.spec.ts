@@ -109,6 +109,9 @@ test("a token's condition menu works while the main panel is closed", async ({
   const panel = modal.getByRole("region", { name: "Состояния Страж" })
   await expect(panel).toBeVisible()
   expect(scene.writes.length).toBe(writesBeforeOpen)
+  await modal.getByText("Обозначения на токенах").click()
+  await expect(modal.locator(".condition-legend-icon svg")).toHaveCount(16)
+  await modal.getByText("Обозначения на токенах").click()
   await modal
     .getByRole("region", { name: "Выбор состояния" })
     .getByRole("button", { name: "Проклят" })

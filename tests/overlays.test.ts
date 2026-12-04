@@ -124,7 +124,7 @@ const named = (items: Item[], kind: string) =>
 describe("local token overlays", () => {
   beforeEach(() => vi.restoreAllMocks())
 
-  it("shows one labelled marker per condition and cleans it up with the token", async () => {
+  it("shows pictograms with separate source counts and cleans them up with the token", async () => {
     const state = fixture()
     state.combatants[0].conditions = [
       {
@@ -157,15 +157,73 @@ describe("local token overlays", () => {
     renderer.render(state)
     await vi.waitFor(() =>
       expect(
-        (named(mock.items(), "condition-label-poisoned") as Text)?.text.plainText,
-      ).toBe("ЯД2"),
+        (named(mock.items(), "condition-count-poisoned") as Text)?.text.plainText,
+      ).toBe("2"),
     )
-    expect((named(mock.items(), "condition-label-cursed") as Text).text.plainText).toBe(
-      "ПРК",
+    expect(named(mock.items(), "condition-icon-poisoned")).toMatchObject({
+      type: "PATH",
+      attachedTo: "one",
+      disableHit: true,
+    })
+    expect(
+      (named(mock.items(), "condition-icon-poisoned") as Path).commands.length,
+    ).toBeGreaterThan(0)
+    expect(named(mock.items(), "condition-icon-cursed")).toMatchObject({
+      type: "PATH",
+      attachedTo: "one",
+    })
+    expect(mock.items().some(item => item.name.includes("condition-label-"))).toBe(false)
+    expect(mock.items().some(item => item.name.endsWith("condition-count-cursed"))).toBe(
+      false,
     )
     expect(named(mock.items(), "condition-cursed").attachedTo).toBe("one")
+    const updated = structuredClone(state)
+    updated.combatants[0].conditions = updated.combatants[0].conditions!.filter(
+      effect => effect.id !== "two",
+    )
+    const iconId = named(mock.items(), "condition-icon-poisoned").id
+    renderer.render(updated)
+    await vi.waitFor(() =>
+      expect(
+        mock.items().some(item => item.name.endsWith("condition-count-poisoned")),
+      ).toBe(false),
+    )
+    expect(named(mock.items(), "condition-icon-poisoned").id).toBe(iconId)
     renderer.render({ ...state, combatants: [], removedTokenIds: ["one"] })
     await vi.waitFor(() => expect(mock.items()).toEqual([]))
+    await renderer.destroy()
+  })
+
+  it("shows and updates the exhaustion level on its icon", async () => {
+    const state = fixture()
+    state.combatants[0].conditions = [
+      {
+        id: "exhaustion",
+        condition: "exhaustion",
+        source: "",
+        duration: null,
+        remaining: null,
+        timing: "round",
+        level: 3,
+      },
+    ]
+    const mock = host()
+    const renderer = createOverlayRenderer(mock.sdk as never)
+    renderer.render(state)
+    await vi.waitFor(() =>
+      expect(
+        (named(mock.items(), "condition-count-exhaustion") as Text)?.text.plainText,
+      ).toBe("3"),
+    )
+    expect(named(mock.items(), "condition-icon-exhaustion").type).toBe("PATH")
+    const updated = structuredClone(state)
+    updated.combatants[0].conditions![0].level = 4
+    renderer.render(updated)
+    await vi.waitFor(() =>
+      expect(
+        (named(mock.items(), "condition-count-exhaustion") as Text)?.text.plainText,
+      ).toBe("4"),
+    )
     await renderer.destroy()
   })
 

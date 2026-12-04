@@ -85,6 +85,19 @@ test("conditions, sources, timers and token markers synchronize for two players"
   for (const page of [gm, player]) {
     await expect.poll(async () => !!(await marker(page, "poisoned"))).toBe(true)
     await expect.poll(async () => !!(await marker(page, "cursed"))).toBe(true)
+    await expect
+      .poll(async () => (await marker(page, "icon-poisoned"))?.type)
+      .toBe("PATH")
+    await expect.poll(async () => (await marker(page, "icon-cursed"))?.type).toBe("PATH")
+    expect(await marker(page, "label-poisoned")).toBeUndefined()
+    const card = page.getByTestId("combatant-token:conditions-hero")
+    await expect(card.getByRole("img", { name: "Отравлен" })).toBeVisible()
+    await expect(card.getByRole("img", { name: "Проклят" })).toBeVisible()
+    expect(
+      await card
+        .locator(".condition-card-icon")
+        .evaluateAll(icons => icons.map(icon => icon.getAttribute("aria-label"))),
+    ).toEqual(["Отравлен", "Проклят"])
   }
   await expect.poll(() => readTokenProfile(scene.items[0]).conditions?.length).toBe(2)
   await expect(playerPanel.getByText("Яд · 2 р. · смена раунда")).toBeVisible()
@@ -108,6 +121,9 @@ test("conditions, sources, timers and token markers synchronize for two players"
   await gm.getByRole("button", { name: /^Следующий ход/ }).click()
   await gm.getByRole("button", { name: /^Следующий ход/ }).click()
   await expect.poll(async () => !!(await marker(player, "poisoned"))).toBe(false)
+  await expect.poll(async () => !!(await marker(player, "icon-poisoned"))).toBe(false)
+  await expect(playerCard.getByRole("img", { name: "Отравлен" })).toHaveCount(0)
+  await expect(playerCard.getByRole("img", { name: "Проклят" })).toBeVisible()
   await expect.poll(async () => !!(await marker(player, "cursed"))).toBe(true)
   await gmModal.getByText("Журнал состояний и раундов").click()
   await expect(gmModal.getByText(/Раунд 3 · Страж: Отравлен — срок истёк/)).toBeVisible()
@@ -118,6 +134,21 @@ test("conditions, sources, timers and token markers synchronize for two players"
   await expect(gmModal.getByRole("region", { name: "Состояния Лучник" })).toBeVisible()
   await gmModal.getByLabel("Участник для состояний").selectOption({ label: "Страж" })
   await expect(gmModal.getByText("Яд ловушки · 1 р. · смена раунда")).toBeVisible()
+  await gm.reload()
+  await background(gm)
+  // The mock shares a page with the action; relay the unchanged scene to the
+  // newly mounted background, just as a separate Owlbear frame receives it.
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.receiveMetadata(mock.metadata)
+  })
+  await expect.poll(async () => (await marker(gm, "icon-poisoned"))?.type).toBe("PATH")
+  await expect.poll(async () => (await marker(gm, "icon-cursed"))?.type).toBe("PATH")
+  await expect(
+    gm
+      .getByTestId("combatant-token:conditions-hero")
+      .getByRole("img", { name: "Отравлен" }),
+  ).toBeVisible()
   scene.assertAtomicWrites()
   expect(scene.errors).toEqual([])
 })

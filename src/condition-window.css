@@ -127,10 +127,23 @@
   list-style: none;
   padding: 0;
 }
-.condition-token-legend b {
-  display: inline-block;
-  min-width: 27px;
-  color: #d7c8a9;
+.condition-token-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.condition-legend-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  border: 1px solid #e3d3ad;
+  border-radius: 3px;
+  background: #343329;
+}
+.condition-window .condition-legend-icon svg {
+  color: #fff4db;
 }
 .condition-token-legend small {
   line-height: 1.5;

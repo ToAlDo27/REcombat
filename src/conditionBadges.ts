@@ -1,8 +1,18 @@
 import type { BoundingBox, Item, Path, Text } from "@owlbear-rodeo/sdk"
 import { CONDITIONS } from "./conditions"
+import { CONDITION_ICONS } from "./conditionIcons"
 import type { ConditionEffect } from "./types"
 
-/** Local, non-interactive markers with the same abbreviations as the condition panel. */
+const counterShape: Path["commands"] = [
+  [0, 0, -6],
+  [2, 6, -6, 6, 0],
+  [2, 6, 6, 0, 6],
+  [2, -6, 6, -6, 0],
+  [2, -6, -6, 0, -6],
+  [5],
+]
+
+/** Use the same pictograms as the dialog, drawn locally without remote assets. */
 export function conditionBadges(
   box: BoundingBox,
   effects: ConditionEffect[],
@@ -33,27 +43,63 @@ export function conditionBadges(
         strokeDash: [],
       },
     }
-    const count = matches.length > 1 ? String(matches.length) : ""
-    const level = definition.id === "exhaustion" ? String(matches[0].level ?? 1) : ""
-    const label = definition.badge + (level || count)
-    const text: Text = {
-      ...base(`condition-label-${definition.id}`, {
-        x: x - 11 * scale,
-        y: y - 9 * scale,
+    const icon: Path = {
+      ...base(`condition-icon-${definition.id}`, { x: x - 9 * scale, y: y - 9 * scale }),
+      type: "PATH",
+      scale: { x: 0.75 * scale, y: 0.75 * scale },
+      zIndex: 1011,
+      commands: CONDITION_ICONS[definition.id],
+      fillRule: "nonzero",
+      style: {
+        fillColor: "#fff4db",
+        fillOpacity: 0,
+        strokeColor: "#fff4db",
+        strokeOpacity: 1,
+        strokeWidth: 2,
+        strokeDash: [],
+      },
+    }
+    items.push(background, icon)
+
+    const count = definition.id === "exhaustion" ? matches[0].level ?? 1 : matches.length
+    if (count === 1 && definition.id !== "exhaustion") return
+    const countX = x + 8 * scale
+    const countY = y + 8 * scale
+    const countBackground: Path = {
+      ...base(`condition-count-bg-${definition.id}`, { x: countX, y: countY }),
+      type: "PATH",
+      scale: { x: scale, y: scale },
+      zIndex: 1012,
+      commands: counterShape,
+      fillRule: "nonzero",
+      style: {
+        fillColor: "#171b18",
+        fillOpacity: 1,
+        strokeColor: "#d8caa7",
+        strokeOpacity: 1,
+        strokeWidth: 0.9,
+        strokeDash: [],
+      },
+    }
+    const label = String(count)
+    const countText: Text = {
+      ...base(`condition-count-${definition.id}`, {
+        x: countX - 6 * scale,
+        y: countY - 5 * scale,
       }),
       type: "TEXT",
       scale: { x: scale, y: scale },
-      zIndex: 1011,
+      zIndex: 1013,
       text: {
         plainText: label,
         richText: [{ type: "paragraph", children: [{ text: label }] }],
         type: "PLAIN",
-        width: 22,
-        height: 18,
+        width: 12,
+        height: 10,
         style: {
           fontFamily: "Roboto",
           fontWeight: 800,
-          fontSize: label.length > 3 ? 8 : 9,
+          fontSize: label.length > 1 ? 7 : 9,
           lineHeight: 1,
           textAlign: "CENTER",
           textAlignVertical: "MIDDLE",
@@ -66,7 +112,7 @@ export function conditionBadges(
         },
       },
     }
-    items.push(background, text)
+    items.push(countBackground, countText)
   })
   return items
 }

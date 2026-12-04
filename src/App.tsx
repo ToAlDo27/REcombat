@@ -6,8 +6,9 @@ import { canControl, canEdit, orderedCombatants } from "./model"
 import { AudioControls } from "./AudioControls"
 import { TemporaryAcControl } from "./TemporaryAcControl"
 import { openConditionWindow } from "./conditionWindowApi"
+import { ConditionIcon } from "./ConditionIcon"
 import "./conditions.css"
-import { conditionDefinition } from "./conditions"
+import { CONDITIONS } from "./conditions"
 import TokenEditor from "./TokenEditor"
 import { readTokenProfile } from "./tokenData"
 import pkg from "../package.json"
@@ -280,13 +281,35 @@ function CombatantCard({
             Состояния {c.conditions?.length ? `· ${c.conditions.length}` : ""}
           </button>
           {!!c.conditions?.length && (
-            <span className="condition-card-label">
-              {[
-                ...new Set(
-                  c.conditions.map(item => conditionDefinition(item.condition).name),
-                ),
-              ].join(", ")}
-            </span>
+            <div className="condition-card-icons" aria-label="Активные состояния">
+              {CONDITIONS.filter(definition =>
+                c.conditions!.some(item => item.condition === definition.id),
+              ).map(definition => {
+                const id = definition.id
+                const effects = c.conditions!.filter(item => item.condition === id)
+                const count = id === "exhaustion" ? effects[0].level ?? 1 : effects.length
+                const detail =
+                  id === "exhaustion"
+                    ? `, уровень ${count}`
+                    : count > 1
+                      ? `, источников: ${count}`
+                      : ""
+                return (
+                  <span
+                    key={id}
+                    role="img"
+                    title={definition.name + detail}
+                    aria-label={definition.name + detail}
+                    className={`condition-card-icon${definition.effect ? " effect" : ""}`}
+                  >
+                    <ConditionIcon id={id} />
+                    {(count > 1 || id === "exhaustion") && (
+                      <small aria-hidden="true">{count}</small>
+                    )}
+                  </span>
+                )
+              })}
+            </div>
           )}
         </div>
       )}

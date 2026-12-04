@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import OBR from "@owlbear-rodeo/sdk"
 import { ConditionHistory } from "./ConditionHistory"
 import { CONDITIONS, conditionDefinition, conditionTimingLabel } from "./conditions"
+import { ConditionIcon } from "./ConditionIcon"
 import { CONDITION_WINDOW_ID } from "./conditionWindowApi"
 import { canEdit, orderedCombatants } from "./model"
 import { store } from "./store"
@@ -18,47 +19,6 @@ import type {
 const query = new URLSearchParams(location.search)
 const initialToken = query.get("token")
 const initialCombatant = query.get("combatant")
-
-const iconPaths: Record<ConditionId, string> = {
-  blinded:
-    "M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Zm7 0a3 3 0 1 0 6 0 3 3 0 0 0-6 0ZM4 4l16 16",
-  charmed: "M12 20S4 15 4 10a4 4 0 0 1 8-1.6A4 4 0 0 1 20 10c0 5-8 10-8 10Z",
-  deafened: "M7 11V9a5 5 0 1 1 10 0c0 3-3.5 3.2-3.5 6a2.5 2.5 0 0 1-5 0M3 3l18 18",
-  exhaustion: "M5 7h13v10H5zM18 10h3v4h-3M8 10v4",
-  frightened:
-    "M5 20V9a7 7 0 0 1 14 0v11l-3-2-2 2-2-2-2 2-2-2-3 2ZM9 10h.01M15 10h.01M10 15q2-2 4 0",
-  grappled:
-    "m9 15 6-6M7 18l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m7-5 1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0",
-  incapacitated: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM8 8l8 8m0-8-8 8",
-  invisible:
-    "M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Zm7 0a3 3 0 1 0 6 0 3 3 0 0 0-6 0Z",
-  paralyzed: "m13 2-8 11h6l-1 9 9-12h-6l1-8ZM3 4l18 17",
-  petrified: "M12 2 20 7v10l-8 5-8-5V7ZM14 4l-4 6 3 2-3 7",
-  poisoned:
-    "M12 2S5.5 9 5.5 14a6.5 6.5 0 0 0 13 0C18.5 9 12 2 12 2ZM9 13h.01M15 13h.01M9 17q3-2 6 0",
-  prone: "M6 11a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm3 3h5l4 4m-8-4-2 4m6-4 4-2M3 20h18",
-  restrained: "M5 6c4 0 3 12 7 12s3-12 7-12M5 18c4 0 3-12 7-12s3 12 7 12",
-  stunned:
-    "m12 2 1.5 5L18 5l-2 4.5 5 1.5-5 1.5 2 4.5-4.5-2L12 21l-1.5-6L6 17l2-4.5L3 11l5-1.5L6 5l4.5 2Z",
-  unconscious: "M4 15h7l-6 6h7M13 5h7l-6 6h7",
-  cursed: "M12 2 14 7l5-2-2 5 5 2-5 2 2 5-5-2-2 5-2-5-5 2 2-5-5-2 5-2-2-5 5 2Z",
-}
-
-function Icon({ id }: { id: ConditionId }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={iconPaths[id]} />
-    </svg>
-  )
-}
 
 type Target = {
   key: string
@@ -311,7 +271,7 @@ function ConditionEditor({
               aria-pressed={condition === item.id}
               onClick={() => chooseCondition(item.id)}
             >
-              <Icon id={item.id} />
+              <ConditionIcon id={item.id} />
               <span>{item.name}</span>
               {effects.some(effect => effect.condition === item.id) && (
                 <span aria-label="уже действует">✓</span>
@@ -331,13 +291,14 @@ function ConditionEditor({
           <ul>
             {CONDITIONS.map(item => (
               <li key={item.id}>
-                <b>{item.badge}</b> {item.name}
+                <span className="condition-legend-icon">
+                  <ConditionIcon id={item.id} />
+                </span>{" "}
+                <span>{item.name}</span>
               </li>
             ))}
           </ul>
-          <small>
-            Число после обозначения — количество источников; у истощения — уровень.
-          </small>
+          <small>Число на значке — количество источников; у истощения — уровень.</small>
         </details>
       </section>
       <div className="condition-editor" ref={editor}>
@@ -358,7 +319,7 @@ function ConditionEditor({
         <section aria-label={`Состояния ${target.profile.name}`}>
           <div className="condition-selected">
             <span className="condition-selected-icon">
-              <Icon id={condition} />
+              <ConditionIcon id={condition} />
             </span>
             <div>
               <strong>{selected.name}</strong>
@@ -492,7 +453,7 @@ function ConditionEditor({
                 {effects.map(effect => (
                   <li key={effect.id}>
                     <span className="condition-active-icon">
-                      <Icon id={effect.condition} />
+                      <ConditionIcon id={effect.condition} />
                     </span>
                     <span className="condition-active-copy">
                       <strong>
