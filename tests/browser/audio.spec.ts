@@ -1,5 +1,5 @@
 import { expect, test, type Frame, type Page } from "@playwright/test"
-import type { Metadata, Popover } from "@owlbear-rodeo/sdk"
+import type { Metadata, Modal, Popover } from "@owlbear-rodeo/sdk"
 
 type AudioProbe = Window & {
   __audioProbe: {
@@ -27,6 +27,7 @@ const probe = (frame: Frame) =>
 async function audioRoom(page: Page, clash = false, blockAutoplay = false) {
   let metadata: Metadata = {}
   const popovers: Popover[] = []
+  const announcements: Modal[] = []
   const errors: string[] = []
   page.on("pageerror", cause => errors.push(cause.message))
   await page.context().addInitScript(blocked => {
@@ -164,6 +165,21 @@ async function audioRoom(page: Page, clash = false, blockAutoplay = false) {
   await page.exposeBinding("__obrClosePopover", async (_, id: string) => {
     await page.evaluate(id => document.getElementById(id)?.remove(), id)
   })
+  await page.exposeBinding("__obrOpenModal", async (_, modal: Modal) => {
+    announcements.push(modal)
+    await page.evaluate(value => {
+      const frame = document.createElement("iframe")
+      frame.id = value.id
+      frame.name = "round-announcement"
+      frame.src = value.url
+      frame.style.cssText =
+        "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:310px;height:248px;border:0;pointer-events:none"
+      document.body.append(frame)
+    }, modal)
+  })
+  await page.exposeBinding("__obrCloseModal", async (_, id: string) => {
+    await page.evaluate(id => document.getElementById(id)?.remove(), id)
+  })
   await page.exposeBinding(
     "__obrResizePopover",
     async (_, id: string, dimension: "width" | "height", value: number) => {
@@ -177,7 +193,7 @@ async function audioRoom(page: Page, clash = false, blockAutoplay = false) {
     },
   )
   await page.goto(`/tests/browser/audio-host.html${clash ? "?clash" : ""}`)
-  return { popovers, errors }
+  return { popovers, announcements, errors }
 }
 
 test("background audio survives panel closure, and mute persists", async ({ page }) => {
@@ -189,9 +205,12 @@ test("background audio survives panel closure, and mute persists", async ({ page
   const audio = page.frame({ name: "recombat-audio" })!
   expect(audio.parentFrame()).toBe(background)
   expect(room.popovers).toEqual([])
+  await action.getByRole("button", { name: /Параметры звука/ }).click()
   await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()
   await action.getByLabel("Громкость звуков боя").fill("0.65")
   await action.getByRole("textbox", { name: "Имя участника", exact: true }).fill("Воин")
+  await action.getByRole("button", { name: "Добавить", exact: true }).click()
+  await action.getByRole("textbox", { name: "Имя участника", exact: true }).fill("Маг")
   await action.getByRole("button", { name: "Добавить", exact: true }).click()
   await audio.evaluate(() => (window as AudioProbe).__audioProbe.reset())
   await action.getByRole("button", { name: /^Начать бой/ }).click()
@@ -211,6 +230,37 @@ test("background audio survives panel closure, and mute persists", async ({ page
   expect(
     await audio.evaluate(() => (window as AudioProbe).__audioProbe.durations[1]),
   ).toBeCloseTo(0.72, 2)
+  await page.waitForTimeout(850)
+  await audio.evaluate(() => (window as AudioProbe).__audioProbe.reset())
+  await background.evaluate(async () => {
+    const source = "/src/store.ts"
+    const { store } = await import(source)
+    await store.advance(1)
+  })
+  await expect.poll(async () => (await probe(audio)).peak).toBeGreaterThan(0.005)
+  expect(
+    await audio.evaluate(() => (window as AudioProbe).__audioProbe.durations[2]),
+  ).toBeCloseTo(5.9, 2)
+  await expect
+    .poll(() =>
+      room.announcements.some(
+        item => item.url.includes("round.html") && item.url.includes("to=2"),
+      ),
+    )
+    .toBe(true)
+  const announcement = page.frameLocator('iframe[name="round-announcement"]')
+  await expect(announcement.locator("#previous")).toHaveText("1")
+  await expect(announcement.locator("#next")).toHaveText("2")
+  await expect(announcement.locator("body")).toHaveClass(/with-intro/)
+  expect(
+    room.announcements.every(
+      item =>
+        item.id.endsWith("/round-announcement") &&
+        item.disablePointerEvents &&
+        item.hideBackdrop,
+    ),
+  ).toBe(true)
+  expect(room.popovers).toEqual([])
   await page.evaluate(() => {
     const iframe = document.createElement("iframe")
     iframe.name = "controller"
@@ -219,17 +269,24 @@ test("background audio survives panel closure, and mute persists", async ({ page
     document.body.prepend(iframe)
   })
   const controller = page.frameLocator('iframe[name="controller"]')
+  await controller.getByRole("button", { name: /Параметры звука/ }).click()
   await expect(controller.getByRole("button", { name: "Выключить звук" })).toBeVisible()
   await controller.getByRole("button", { name: "Выключить звук" }).click()
   await expect(controller.getByRole("button", { name: "Включить звук" })).toBeVisible()
+  await controller.getByLabel("Показывать смену раунда на столе").uncheck()
   await page.waitForTimeout(850)
   await audio.evaluate(() => (window as AudioProbe).__audioProbe.reset())
+  const announcements = room.announcements.length
+  await controller.getByRole("button", { name: /^Следующий ход/ }).click()
   await controller.getByRole("button", { name: /^Следующий ход/ }).click()
   await page.waitForTimeout(300)
   expect((await probe(audio)).peak).toBe(0)
+  expect(room.announcements.length).toBe(announcements)
   await page.reload()
   const reopened = page.frameLocator('iframe[name="action"]')
+  await reopened.getByRole("button", { name: /Параметры звука/ }).click()
   await expect(reopened.getByRole("button", { name: "Включить звук" })).toBeVisible()
+  await expect(reopened.getByLabel("Показывать смену раунда на столе")).not.toBeChecked()
   expect(room.errors).toEqual([])
 })
 
@@ -240,6 +297,7 @@ test("Clash plays after its register closes without opening a widget", async ({
   const action = page.frame({ name: "action" })!
   const background = page.frame({ name: "background" })!
   await expect(action.getByLabel("КЗ one", { exact: true })).toBeVisible()
+  await action.getByRole("button", { name: /Параметры звука/ }).click()
   await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()
   const audio = page.frame({ name: "recombat-audio" })!
   await page.locator('iframe[name="action"]').evaluate(el => el.remove())

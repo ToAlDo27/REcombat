@@ -1,7 +1,7 @@
 {
   "name": "REcombat",
-  "description": "Инициатива, урон, здоровье и класс защиты на токенах Owlbear Rodeo.",
-  "version": "0.5.12",
+  "description": "Инициатива, здоровье, состояния и раунды на столе Owlbear Rodeo.",
+  "version": "0.6.0",
   "manifest_version": 1,
   "icon": "/icon.svg",
   "author": "ToAlDo27",
@@ -10,7 +10,7 @@
   "permissions": [
     {
       "name": "autoplay",
-      "reason": "Play a sword strike when the combat turn changes after the listener enables sound."
+      "reason": "Play combat, sword, and round signals after the listener enables sound."
     }
   ],
   "action": {

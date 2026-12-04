@@ -64,7 +64,9 @@ function fixture() {
     getSnapshot: () => snapshot,
     addTokens: vi.fn<[Item[]], Promise<void>>(async () => undefined),
   }
-  const open = vi.fn<[string, "data"?], Promise<void>>(async () => undefined)
+  const open = vi.fn<[string, ("data" | "conditions")?], Promise<void>>(
+    async () => undefined,
+  )
   const start = () => startTokenContextMenus(store, sdk as never, open)
   const click = async (id: string, items: Item[] = snapshot.items) => {
     const context: ContextMenuContext = {
@@ -88,7 +90,7 @@ describe("token context menus", () => {
   it("shows single-token actions and batch addition only for character/mount images", () => {
     const host = fixture()
     host.start()
-    expect(host.menus.size).toBe(2)
+    expect(host.menus.size).toBe(3)
     for (const menu of host.menus.values()) {
       const filter = menu.icons[0].filter!
       expect(filter.min).toBe(1)
@@ -166,9 +168,7 @@ describe("token context menus", () => {
     host.start()
     await host.click(TOKEN_MENU_IDS.data, [host.snapshot.items[0]])
     expect(host.menus.has("com.toaldo27.recombat/token-lss")).toBe(false)
-    expect(host.open.mock.calls).toEqual([
-      ["hero", "data"],
-    ])
+    expect(host.open.mock.calls).toEqual([["hero", "data"]])
     expect(host.store.addTokens).not.toHaveBeenCalled()
   })
 
@@ -245,7 +245,7 @@ describe("token context menus", () => {
     const stop = host.start()
     stop()
     release.forEach(resolve => resolve())
-    await vi.waitFor(() => expect(host.sdk.contextMenu.remove).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(host.sdk.contextMenu.remove).toHaveBeenCalledTimes(3))
   })
 
   it("reports registration errors without leaving unhandled rejections", async () => {

@@ -1,0 +1,108 @@
+import { expect, test, type Page } from "@playwright/test"
+import type { Image, Item } from "@owlbear-rodeo/sdk"
+import { SharedScene, add, edit, rows, type MockWindow } from "./room"
+import { readTokenProfile } from "../../src/tokenData"
+
+const token: Image = {
+  id: "conditions-hero",
+  type: "IMAGE",
+  name: "Страж",
+  layer: "CHARACTER",
+  position: { x: 300, y: 300 },
+  rotation: 0,
+  scale: { x: 1, y: 1 },
+  zIndex: 1,
+  visible: true,
+  locked: false,
+  metadata: {},
+  createdUserId: "Мастер",
+  lastModifiedUserId: "Мастер",
+  lastModified: "2026-11-15T00:00:00.000Z",
+  image: {
+    width: 150,
+    height: 150,
+    mime: "image/png",
+    url: "https://example.test/guard.png",
+  },
+  grid: { dpi: 150, offset: { x: 0, y: 0 } },
+}
+const local = (page: Page) => page.evaluate(() => (window as MockWindow).__obrMock.local)
+const marker = async (page: Page, name: string) =>
+  (await local(page)).find((item: Item) => item.name === `REcombat · condition-${name}`)
+
+async function background(page: Page) {
+  await page.evaluate(async () => {
+    const entry = "/src/background.ts"
+    await import(entry)
+  })
+}
+
+test("conditions, sources, timers and token markers synchronize for two players", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [structuredClone(token)]
+  const gm = await scene.page(context, "Мастер", "GM")
+  const player = await scene.page(context, "Игрок", "PLAYER")
+  await gm.setViewportSize({ width: 400, height: 900 })
+  await Promise.all([background(gm), background(player)])
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.selection = ["conditions-hero"]
+  })
+  await gm.getByRole("button", { name: "＋ Выделенные токены", exact: true }).click()
+  await expect(rows(player)).toHaveCount(1)
+  await add(gm, "Лучник")
+  await edit(gm, "Инициатива Страж", "20")
+  await edit(gm, "Инициатива Лучник", "10")
+  await gm.getByRole("button", { name: /^Начать бой/ }).click()
+  const gmCard = gm.getByTestId("combatant-token:conditions-hero")
+  const playerCard = player.getByTestId("combatant-token:conditions-hero")
+  await Promise.all([
+    gmCard.getByRole("button", { name: /^Состояния/ }).click(),
+    playerCard.getByRole("button", { name: /^Состояния/ }).click(),
+  ])
+  const gmPanel = gmCard.getByRole("region", { name: "Состояния Страж" })
+  const playerPanel = playerCard.getByRole("region", { name: "Состояния Страж" })
+  await gmPanel.getByLabel("Состояние Страж").selectOption("poisoned")
+  await gmPanel.getByLabel("Раунды состояния Страж").fill("2")
+  await gmPanel.getByLabel("Источник состояния Страж").fill("Яд")
+  await playerPanel.getByLabel("Состояние Страж").selectOption("cursed")
+  await playerPanel.getByLabel("Источник состояния Страж").fill("Проклятие")
+  await Promise.all([
+    gmPanel.getByRole("button", { name: "Добавить состояние" }).click(),
+    playerPanel.getByRole("button", { name: "Добавить состояние" }).click(),
+  ])
+  for (const page of [gm, player]) {
+    await expect.poll(async () => !!(await marker(page, "poisoned"))).toBe(true)
+    await expect.poll(async () => !!(await marker(page, "cursed"))).toBe(true)
+  }
+  await expect.poll(() => readTokenProfile(scene.items[0]).conditions?.length).toBe(2)
+  await expect(playerPanel.getByText("Яд · 2 р. · смена раунда")).toBeVisible()
+  expect(
+    await gm.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true)
+  await gm.screenshot({ path: "test-results/conditions-400.png", fullPage: true })
+
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  await expect(playerPanel.getByText("Яд · 1 р. · смена раунда")).toBeVisible()
+  await playerPanel
+    .getByRole("button", { name: "Изменить Отравлен · Яд у Страж" })
+    .click()
+  await playerPanel.getByLabel("Источник состояния Страж").fill("Яд ловушки")
+  await playerPanel.getByRole("button", { name: "Сохранить изменения" }).click()
+  await expect(gmPanel.getByText("Яд ловушки · 1 р. · смена раунда")).toBeVisible()
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  await gm.getByRole("button", { name: /^Следующий ход/ }).click()
+  await expect.poll(async () => !!(await marker(player, "poisoned"))).toBe(false)
+  await expect.poll(async () => !!(await marker(player, "cursed"))).toBe(true)
+  await gm.getByRole("button", { name: /^Состояния участников/ }).click()
+  await gm.getByText("Журнал состояний и раундов").click()
+  await expect(gm.getByText(/Раунд 3 · Страж: Отравлен — срок истёк/)).toBeVisible()
+  await gm.getByRole("button", { name: "Предыдущий ход" }).click()
+  await expect.poll(async () => !!(await marker(player, "poisoned"))).toBe(true)
+  await expect(playerPanel.getByText("Яд ловушки · 1 р. · смена раунда")).toBeVisible()
+  scene.assertAtomicWrites()
+  expect(scene.errors).toEqual([])
+})

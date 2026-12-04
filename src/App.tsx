@@ -5,6 +5,8 @@ import { store } from "./store"
 import { canControl, canEdit, orderedCombatants } from "./model"
 import { AudioControls } from "./AudioControls"
 import { TemporaryAcControl } from "./TemporaryAcControl"
+import { ConditionHistory, ConditionPanel } from "./ConditionPanel"
+import { conditionDefinition } from "./conditions"
 import TokenEditor from "./TokenEditor"
 import { readTokenProfile } from "./tokenData"
 import pkg from "../package.json"
@@ -127,6 +129,7 @@ function CombatantCard({
     snapshot.actor?.role !== "GM" && c.faction === "npc" && snapshot.settings.hideNpcStats
   const active = snapshot.turn.active && snapshot.turn.combatantId === c.id
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [showConditions, setShowConditions] = useState(false)
   const patch = (
     field: "name" | "bonus" | "initiative" | "hp" | "maxHp" | "tempHp" | "ac",
     value: string,
@@ -267,6 +270,36 @@ function CombatantCard({
           d{c.lastRoll.sides} · {c.lastRoll.natural} {c.bonus >= 0 ? "+" : "−"}{" "}
           {Math.abs(c.bonus)}
         </small>
+      )}
+      {!hidden && (
+        <div className="condition-card-action">
+          <button
+            type="button"
+            aria-expanded={showConditions}
+            onClick={() => setShowConditions(!showConditions)}
+          >
+            Состояния {c.conditions?.length ? `· ${c.conditions.length}` : ""}
+          </button>
+          {!!c.conditions?.length && (
+            <span className="condition-card-label">
+              {[
+                ...new Set(
+                  c.conditions.map(item => conditionDefinition(item.condition).name),
+                ),
+              ].join(", ")}
+            </span>
+          )}
+        </div>
+      )}
+      {!hidden && showConditions && (
+        <ConditionPanel
+          name={c.name}
+          effects={c.conditions}
+          disabled={!editable}
+          onAdd={effect => store.addCondition({ id: c.id }, effect)}
+          onUpdate={(id, value) => store.updateCondition({ id: c.id }, id, value)}
+          onRemove={id => store.removeCondition({ id: c.id }, id)}
+        />
       )}
       <details className="combatant-details">
         <summary aria-label={`Параметры ${c.name}`}>Параметры участника</summary>
@@ -470,7 +503,6 @@ function SettingsPanel({
               ["showHp", "ХП на токенах"],
               ["showAc", "КЗ на токенах"],
               ["highlight", "Подсветка текущего хода"],
-              ["sound", "Удар меча при смене хода"],
               ["playersCanAdvance", "Игроки могут переключать ход"],
               ["hideNpcStats", "Скрывать показатели NPC у игроков"],
             ] as const
@@ -496,6 +528,8 @@ function Combat() {
   const [picker, setPicker] = useState(false)
   const [error, setError] = useState("")
   const [marks, setMarks] = useState<string[]>([])
+  const [showConditions, setShowConditions] = useState(false)
+  const [conditionTarget, setConditionTarget] = useState("")
   useEffect(() => setMarks([]), [snapshot.sceneKey])
   const [editingToken, setEditingToken] = useState<string>()
   useEffect(() => store.start(), [])
@@ -537,6 +571,21 @@ function Combat() {
     .map(c => c.id)
   const editingItem = tokens.find(item => item.id === editingToken)
   const current = roster.find(c => c.id === snapshot.turn.combatantId)
+  const conditionRoster = roster.filter(
+    c =>
+      !(
+        snapshot.actor?.role !== "GM" &&
+        c.faction === "npc" &&
+        snapshot.settings.hideNpcStats
+      ),
+  )
+  const conditionCombatant =
+    conditionRoster.find(c => c.id === conditionTarget) ?? conditionRoster[0]
+  const conditionEvents = (snapshot.conditionEvents ?? []).filter(event =>
+    conditionRoster.some(
+      c => c.id === event.combatantId || (!!event.tokenId && c.tokenId === event.tokenId),
+    ),
+  )
   const control = canControl(snapshot.actor, snapshot.settings)
   const available = snapshot.ready && !snapshot.loading
   return (
@@ -560,7 +609,14 @@ function Combat() {
                 : "Нет сцены"}
         </span>
       </header>
-      <AudioControls />
+      <AudioControls
+        roomSound={snapshot.settings.sound}
+        canControlRoom={snapshot.actor?.role === "GM" && snapshot.ready}
+        onRoomSoundChange={enabled =>
+          perform(store.dispatch({ kind: "settings", patch: { sound: enabled } }))
+        }
+        showRoundOption
+      />
       {(error || snapshot.error) && (
         <div className="error" role="alert">
           {error || snapshot.error}
@@ -631,6 +687,55 @@ function Combat() {
                 </button>
               )}
             </div>
+          </section>
+
+          <section className="condition-control" aria-label="Управление состояниями">
+            <button
+              type="button"
+              aria-expanded={showConditions}
+              onClick={() => setShowConditions(!showConditions)}
+            >
+              Состояния участников {showConditions ? "↑" : "↓"}
+            </button>
+            {showConditions &&
+              (conditionCombatant ? (
+                <>
+                  <label className="condition-select">
+                    Участник
+                    <select
+                      aria-label="Участник для состояний"
+                      value={conditionCombatant.id}
+                      onChange={event => setConditionTarget(event.target.value)}
+                    >
+                      {conditionRoster.map(c => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <ConditionPanel
+                    key={conditionCombatant.id}
+                    name={conditionCombatant.name}
+                    effects={conditionCombatant.conditions}
+                    disabled={
+                      !canEdit(conditionCombatant, snapshot.actor, snapshot.settings)
+                    }
+                    onAdd={effect =>
+                      store.addCondition({ id: conditionCombatant.id }, effect)
+                    }
+                    onUpdate={(id, value) =>
+                      store.updateCondition({ id: conditionCombatant.id }, id, value)
+                    }
+                    onRemove={id =>
+                      store.removeCondition({ id: conditionCombatant.id }, id)
+                    }
+                  />
+                  <ConditionHistory events={conditionEvents} />
+                </>
+              ) : (
+                <p>Добавьте участника, чтобы назначить состояние.</p>
+              ))}
           </section>
 
           <section className="roster">

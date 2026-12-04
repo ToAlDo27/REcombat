@@ -309,7 +309,7 @@ const OBR = {
     getTheme: async () => ({ mode: "DARK" }),
     onChange: noSubscription,
   },
-  viewport: { animateTo: noop },
+  viewport: { animateTo: noop, getWidth: async () => 1200, getHeight: async () => 800 },
   broadcast: {
     sendMessage: async (
       channel: string,

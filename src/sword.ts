@@ -1,8 +1,9 @@
 /** Local, pre-produced combat cues; the audio iframe owns playback. */
-export type CombatSound = "start" | "turn"
+export type CombatSound = "start" | "turn" | "round"
 const soundUrls: Record<CombatSound, URL> = {
   start: new URL("./assets/combat-start.mp3", import.meta.url),
   turn: new URL("./assets/turn-sword.mp3", import.meta.url),
+  round: new URL("./assets/round-horn.mp3", import.meta.url),
 }
 
 export class SwordSound {
@@ -12,6 +13,7 @@ export class SwordSound {
   private muted = false
   private enabled = false
   private buffers?: Record<CombatSound, AudioBuffer>
+  private active?: { source: AudioBufferSourceNode; gain: GainNode }
   onStateChange?: () => void
 
   get isRunning(): boolean {
@@ -60,8 +62,12 @@ export class SwordSound {
           if (!response.ok) throw new Error("Sound file unavailable")
           return context.decodeAudioData(await response.arrayBuffer())
         }
-        const [start, turn] = await Promise.all([load("start"), load("turn")])
-        this.buffers = { start, turn }
+        const [start, turn, round] = await Promise.all([
+          load("start"),
+          load("turn"),
+          load("round"),
+        ])
+        this.buffers = { start, turn, round }
       } catch {
         throw new Error(
           "Не удалось загрузить звуки. Проверьте соединение и попробуйте снова.",
@@ -101,10 +107,29 @@ export class SwordSound {
       return
     const buffer = this.buffers?.[cue]
     if (!buffer) return
+    if (this.active) {
+      const { source: previous, gain } = this.active
+      try {
+        gain.gain.cancelScheduledValues(context.currentTime)
+        gain.gain.setValueAtTime(gain.gain.value, context.currentTime)
+        gain.gain.linearRampToValueAtTime(0, context.currentTime + 0.05)
+        previous.stop(context.currentTime + 0.055)
+      } catch {
+        // A source may have ended just as the next cue arrived.
+      }
+    }
     const source = context.createBufferSource()
+    const gain = context.createGain()
     source.buffer = buffer
-    source.connect(master)
-    source.onended = () => source.disconnect()
+    gain.gain.setValueAtTime(1, context.currentTime)
+    source.connect(gain)
+    gain.connect(master)
+    this.active = { source, gain }
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+      if (this.active?.source === source) this.active = undefined
+    }
     source.start()
   }
 
@@ -113,6 +138,7 @@ export class SwordSound {
     const context = this.context
     this.context = undefined
     this.master = undefined
+    this.active = undefined
     if (context && context.state !== "closed") await context.close()
   }
 }

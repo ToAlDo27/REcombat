@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>REcombat · раунд</title>
+  </head>
+  <body>
+    <div class="announcement" aria-live="polite">
+      <div class="round-banner">
+        <div class="round-title">РАУНД</div>
+        <div class="number-window" aria-hidden="true">
+          <span id="previous" class="number previous"></span
+          ><span id="next" class="number next"></span>
+        </div>
+        <div class="round-footer"></div>
+        <span id="round-label" class="visually-hidden"></span>
+      </div>
+    </div>
+    <script type="module" src="/src/round.ts"></script>
+  </body>
+</html>

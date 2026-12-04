@@ -5,9 +5,11 @@ import { SharedScene, type MockWindow } from "./room"
 
 const PREFIX = "com.toaldo27.recombat"
 const PROFILE_KEY = `${PREFIX}/token`
+const CONDITIONS_KEY = `${PREFIX}/conditions`
 const MENU = {
   add: `${PREFIX}/add-token`,
   data: `${PREFIX}/token-data`,
+  conditions: `${PREFIX}/token-conditions`,
 }
 const MODAL_ID = `${PREFIX}/token-window`
 const TOKEN_ID = "страж & лучник / 42"
@@ -119,7 +121,10 @@ async function installModalHost(page: Page) {
   })
 }
 
-async function modalFrame(page: Page, tab: "data" | "lss"): Promise<Frame> {
+async function modalFrame(
+  page: Page,
+  tab: "data" | "lss" | "conditions",
+): Promise<Frame> {
   await expect
     .poll(() =>
       page.frames().some(frame => {
@@ -133,6 +138,45 @@ async function modalFrame(page: Page, tab: "data" | "lss"): Promise<Frame> {
     return url.pathname === "/token.html" && url.searchParams.get("tab") === tab
   })!
 }
+
+test("a token's condition menu works while the main panel is closed", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [structuredClone(token)]
+  const master = await scene.page(context, "Мастер", "GM", "/background.html")
+  await background(scene, master)
+  await installModalHost(master)
+  await clickMenu(master, MENU.conditions)
+  const modal = await modalFrame(master, "conditions")
+  const panel = modal.getByRole("region", { name: "Состояния Страж" })
+  await panel.getByLabel("Состояние Страж").selectOption("cursed")
+  await panel.getByLabel("Источник состояния Страж").fill("Кольцо")
+  await panel.getByRole("button", { name: "Добавить состояние" }).click()
+  await expect
+    .poll(
+      () =>
+        (scene.items[0].metadata[CONDITIONS_KEY] as { effects?: unknown[] })?.effects
+          ?.length,
+    )
+    .toBe(1)
+  await expect
+    .poll(async () =>
+      (await master.evaluate(() => (window as MockWindow).__obrMock.local)).some(
+        item => item.name === "REcombat · condition-cursed",
+      ),
+    )
+    .toBe(true)
+  await panel.getByRole("button", { name: "Снять Проклят · Кольцо у Страж" }).click()
+  await expect
+    .poll(async () =>
+      (await master.evaluate(() => (window as MockWindow).__obrMock.local)).some(
+        item => item.name === "REcombat · condition-cursed",
+      ),
+    )
+    .toBe(false)
+  expect(scene.errors).toEqual([])
+})
 
 test("background token menus add once across clients and edit a real token modal with the tracker closed", async ({
   context,

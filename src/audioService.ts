@@ -38,6 +38,7 @@ export function startAudioService(clash = false) {
       command?: string
       enabled?: boolean
       volume?: number
+      showRound?: boolean
     }
     if (!data || typeof data !== "object") return
     if (data.command === "status") {
@@ -47,6 +48,8 @@ export function startAudioService(clash = false) {
         ...status,
         enabled: data.enabled,
         volume: typeof data.volume === "number" ? data.volume : status.volume,
+        showRound:
+          typeof data.showRound === "boolean" ? data.showRound : status.showRound,
       }
       if (ready)
         send({
@@ -58,6 +61,9 @@ export function startAudioService(clash = false) {
     }
   })
   return {
+    getStatus() {
+      return status
+    },
     play(data: { scene: string; turn: string; cue: string }) {
       if (ready) send({ type: "turn", data })
     },

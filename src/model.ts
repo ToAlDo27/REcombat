@@ -2,11 +2,15 @@ import type {
   Actor,
   Combatant,
   CombatState,
+  ConditionEffect,
+  ConditionEvent,
+  ConditionTarget,
   Operation,
   RollResult,
   Settings,
   TokenProfile,
 } from "./types"
+import { normalizeCondition, normalizeConditionPatch } from "./conditions"
 import {
   normalizeTokenPatch,
   normalizeTokenProfile,
@@ -35,6 +39,7 @@ export function emptyState(): CombatState {
     settings: { ...DEFAULT_SETTINGS },
     turn: { active: false, combatantId: null, round: 1, eventId: null },
     opCount: 0,
+    conditionEvents: [],
   }
 }
 
@@ -199,6 +204,15 @@ function settingsPatch(value: unknown): Partial<Settings> | null {
   return result
 }
 
+function conditionTarget(value: unknown): ConditionTarget | null {
+  if (!record(value)) return null
+  if (text(value.tokenId, 200)) {
+    const base = normalizeTokenProfile(value.base)
+    return base ? { tokenId: value.tokenId, base } : null
+  }
+  return text(value.id, 250) ? { id: value.id } : null
+}
+
 /** Keep the journal safe to replay: validate and copy only known, bounded fields. */
 export function normalizeOperation(value: unknown): Operation | null {
   if (
@@ -284,6 +298,24 @@ export function normalizeOperation(value: unknown): Operation | null {
       return text(value.id, 250) && integer(value.value, 0, 40)
         ? { ...base, kind: "temporaryAcValue", id: value.id, value: value.value }
         : null
+    case "conditionAdd": {
+      const target = conditionTarget(value.target)
+      const effect = normalizeCondition(value.effect)
+      return target && effect ? { ...base, kind: "conditionAdd", target, effect } : null
+    }
+    case "conditionRemove": {
+      const target = conditionTarget(value.target)
+      return target && text(value.effectId, 200)
+        ? { ...base, kind: "conditionRemove", target, effectId: value.effectId }
+        : null
+    }
+    case "conditionUpdate": {
+      const target = conditionTarget(value.target)
+      const patch = normalizeConditionPatch(value.patch)
+      return target && text(value.effectId, 200) && patch && Object.keys(patch).length
+        ? { ...base, kind: "conditionUpdate", target, effectId: value.effectId, patch }
+        : null
+    }
     case "remove":
       return text(value.id, 250) ? { ...base, kind: "remove", id: value.id } : null
     case "roll": {
@@ -303,6 +335,9 @@ export function normalizeOperation(value: unknown): Operation | null {
         (value.combatantId !== null && !text(value.combatantId, 250)) ||
         (value.expectedEventId !== null && !text(value.expectedEventId, 250)) ||
         !integer(value.round, 1, 1_000_000) ||
+        (value.direction !== undefined &&
+          value.direction !== 1 &&
+          value.direction !== -1) ||
         typeof value.active !== "boolean"
       )
         return null
@@ -313,6 +348,9 @@ export function normalizeOperation(value: unknown): Operation | null {
         round: value.round,
         active: value.active,
         expectedEventId: value.expectedEventId,
+        ...(value.direction === 1 || value.direction === -1
+          ? { direction: value.direction }
+          : {}),
       }
     default:
       return null
@@ -344,8 +382,22 @@ function shiftTemporaryAc(profile: TokenProfile, rounds: number) {
     }
 }
 function visibleTemporaryAc<T extends TokenProfile>(profile: T): T {
-  return profile.temporaryAc && profile.temporaryAc.remaining <= 0
-    ? { ...profile, temporaryAc: null }
+  const expiredAc = profile.temporaryAc && profile.temporaryAc.remaining <= 0
+  const expiredConditions = profile.conditions?.some(
+    effect => effect.remaining !== null && effect.remaining <= 0,
+  )
+  return expiredAc || expiredConditions
+    ? {
+        ...profile,
+        ...(expiredAc ? { temporaryAc: null } : {}),
+        ...(expiredConditions
+          ? {
+              conditions: profile.conditions?.filter(
+                effect => effect.remaining === null || effect.remaining > 0,
+              ),
+            }
+          : {}),
+      }
     : profile
 }
 
@@ -360,6 +412,78 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
   const roster = new Map<string, Combatant>()
   const removed = new Set<string>()
   const profiles = new Map<string, CombatState["tokenProfiles"][string]>()
+  const recordCondition = (
+    op: Operation,
+    profile: TokenProfile,
+    effect: ConditionEffect,
+    action: ConditionEvent["action"],
+    round: number,
+    combatantId?: string,
+    tokenId?: string,
+  ) => {
+    const events = state.conditionEvents!
+    events.push({
+      id: `${op.idempotencyId}/${effect.id}/${action}`,
+      round,
+      name: profile.name,
+      condition: effect.condition,
+      source: effect.source,
+      action,
+      ...(combatantId ? { combatantId } : {}),
+      ...(tokenId ? { tokenId } : {}),
+    })
+    if (events.length > 100) events.shift()
+  }
+  const shiftConditions = (
+    op: Operation,
+    profile: TokenProfile,
+    timing: ConditionEffect["timing"],
+    amount: number,
+    round: number,
+    combatantId?: string,
+    tokenId?: string,
+  ) => {
+    if (!profile.conditions || !amount) return
+    profile.conditions = profile.conditions.map(effect => {
+      if (
+        effect.timing !== timing ||
+        effect.duration === null ||
+        effect.remaining === null
+      )
+        return effect
+      const remaining = Math.min(effect.duration, effect.remaining - amount)
+      if (effect.remaining > 0 && remaining <= 0)
+        recordCondition(op, profile, effect, "expired", round, combatantId, tokenId)
+      else if (effect.remaining <= 0 && remaining > 0)
+        recordCondition(op, profile, effect, "restored", round, combatantId, tokenId)
+      return { ...effect, remaining }
+    })
+  }
+  const targetProfile = (target: ConditionTarget) => {
+    if ("tokenId" in target) {
+      const profile = profiles.get(target.tokenId) ?? { ...target.base }
+      const combatant = [...roster.values()].find(c => c.tokenId === target.tokenId)
+      profiles.set(target.tokenId, profile)
+      return { profile, combatant, tokenId: target.tokenId }
+    }
+    const combatant = roster.get(target.id)
+    if (!combatant) return null
+    const profile = (combatant.tokenId && profiles.get(combatant.tokenId)) || combatant
+    return { profile, combatant, tokenId: combatant.tokenId }
+  }
+  const shiftCombatant = (
+    op: Operation,
+    id: string | null,
+    timing: ConditionEffect["timing"],
+    amount: number,
+    round: number,
+  ) => {
+    const c = id ? roster.get(id) : undefined
+    if (!c) return
+    const profile = (c.tokenId && profiles.get(c.tokenId)) || c
+    shiftConditions(op, profile, timing, amount, round, c.id, c.tokenId)
+    if (profile !== c) c.conditions = profile.conditions
+  }
   const remember = (combatant: Combatant) => {
     if (combatant.tokenId)
       profiles.set(combatant.tokenId, tokenProfileFromCombatant(combatant))
@@ -430,6 +554,99 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         }
         break
       }
+      case "conditionAdd": {
+        const target = targetProfile(op.target)
+        if (!target) break
+        const current = target.profile.conditions ?? []
+        const active = current.filter(
+          effect => effect.remaining === null || effect.remaining > 0,
+        )
+        if (
+          current.some(effect => effect.id === op.effect.id) ||
+          (active.length >= 64 &&
+            !(
+              op.effect.condition === "exhaustion" &&
+              active.some(effect => effect.condition === "exhaustion")
+            ))
+        )
+          break
+        target.profile.conditions = [
+          ...current.filter(
+            effect =>
+              op.effect.condition !== "exhaustion" || effect.condition !== "exhaustion",
+          ),
+          { ...op.effect },
+        ]
+        if (target.combatant && target.profile !== target.combatant)
+          target.combatant.conditions = target.profile.conditions
+        if (target.tokenId) removed.delete(target.tokenId)
+        recordCondition(
+          op,
+          target.profile,
+          op.effect,
+          "added",
+          state.turn.round,
+          target.combatant?.id,
+          target.tokenId,
+        )
+        break
+      }
+      case "conditionRemove": {
+        const target = targetProfile(op.target)
+        if (!target) break
+        const existing = target.profile.conditions?.find(
+          effect => effect.id === op.effectId,
+        )
+        if (!existing) break
+        target.profile.conditions = target.profile.conditions?.filter(
+          effect => effect.id !== op.effectId,
+        )
+        if (target.combatant && target.profile !== target.combatant)
+          target.combatant.conditions = target.profile.conditions
+        recordCondition(
+          op,
+          target.profile,
+          existing,
+          "removed",
+          state.turn.round,
+          target.combatant?.id,
+          target.tokenId,
+        )
+        break
+      }
+      case "conditionUpdate": {
+        const target = targetProfile(op.target)
+        if (!target) break
+        const existing = target.profile.conditions?.find(
+          effect => effect.id === op.effectId,
+        )
+        if (
+          !existing ||
+          (existing.remaining !== null && existing.remaining <= 0) ||
+          (op.patch.level !== undefined && existing.condition !== "exhaustion")
+        )
+          break
+        const updated = {
+          ...existing,
+          ...op.patch,
+          ...(op.patch.duration !== undefined ? { remaining: op.patch.duration } : {}),
+        }
+        target.profile.conditions = target.profile.conditions?.map(effect =>
+          effect.id === op.effectId ? updated : effect,
+        )
+        if (target.combatant && target.profile !== target.combatant)
+          target.combatant.conditions = target.profile.conditions
+        recordCondition(
+          op,
+          target.profile,
+          updated,
+          "updated",
+          state.turn.round,
+          target.combatant?.id,
+          target.tokenId,
+        )
+        break
+      }
       case "roll": {
         const c = roster.get(op.id)
         if (c) {
@@ -476,12 +693,31 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
           if (state.turn.active && op.active) {
             const elapsed = op.round - state.turn.round
             if (elapsed) {
-              for (const profile of profiles.values()) shiftTemporaryAc(profile, elapsed)
+              for (const [tokenId, profile] of profiles) {
+                shiftTemporaryAc(profile, elapsed)
+                const c = [...roster.values()].find(
+                  combatant => combatant.tokenId === tokenId,
+                )
+                shiftConditions(op, profile, "round", elapsed, op.round, c?.id, tokenId)
+              }
               for (const combatant of roster.values()) {
                 const profile = combatant.tokenId && profiles.get(combatant.tokenId)
-                if (profile) combatant.temporaryAc = profile.temporaryAc
-                else shiftTemporaryAc(combatant, elapsed)
+                if (profile) {
+                  combatant.temporaryAc = profile.temporaryAc
+                  combatant.conditions = profile.conditions
+                } else {
+                  shiftTemporaryAc(combatant, elapsed)
+                  shiftConditions(op, combatant, "round", elapsed, op.round, combatant.id)
+                }
               }
+            }
+            const direction = op.direction ?? (elapsed < 0 ? -1 : 1)
+            if (direction === 1) {
+              shiftCombatant(op, state.turn.combatantId, "end", 1, op.round)
+              shiftCombatant(op, op.combatantId, "start", 1, op.round)
+            } else {
+              shiftCombatant(op, state.turn.combatantId, "start", -1, op.round)
+              shiftCombatant(op, op.combatantId, "end", -1, op.round)
             }
           } else if (state.turn.active && !op.active) {
             // Expired effects must not reappear when a later combat starts at round 1.
@@ -491,6 +727,18 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
             for (const combatant of roster.values())
               if (combatant.temporaryAc && combatant.temporaryAc.remaining <= 0)
                 combatant.temporaryAc = null
+            for (const profile of profiles.values())
+              if (profile.conditions)
+                profile.conditions = profile.conditions.filter(
+                  effect => effect.remaining === null || effect.remaining > 0,
+                )
+            for (const combatant of roster.values())
+              if (combatant.conditions)
+                combatant.conditions = combatant.conditions.filter(
+                  effect => effect.remaining === null || effect.remaining > 0,
+                )
+          } else if (!state.turn.active && op.active) {
+            shiftCombatant(op, op.combatantId, "start", 1, op.round)
           }
           state.turn = {
             active: op.active,

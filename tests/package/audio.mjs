@@ -38,7 +38,8 @@ const host =
      if (listeners.get(f.name)?.has(channel))
        f.contentWindow.postMessage({id:"OBR_BROADCAST_MESSAGE_"+channel, data:{connectionId:"gm",data}}, extensionOrigin)
  }
- window.openPlayer = url => addFrame("audio",url)
+ window.openPlayer = url => addFrame("round-announcement",url)
+ window.closeRound = () => document.querySelector('[name="round-announcement"]')?.remove()
  window.addEventListener("message",async event => {
    const message = event.data
    if (!message?.id?.startsWith("OBR_")) return
@@ -140,9 +141,16 @@ test("packaged audio plays after activation and volume changes with real SDK sub
           data,
         )
         return {}
-      case "OBR_POPOVER_OPEN":
+      case "OBR_MODAL_OPEN":
         await page.evaluate(url => window.openPlayer(url), data.url)
         return {}
+      case "OBR_MODAL_CLOSE":
+        await page.evaluate(() => window.closeRound())
+        return {}
+      case "OBR_VIEWPORT_GET_WIDTH":
+        return { width: 1200 }
+      case "OBR_VIEWPORT_GET_HEIGHT":
+        return { height: 800 }
       default:
         return {
           ready: true,
@@ -169,6 +177,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   const action = page.frameLocator('[name="action"]')
   await action.getByLabel("Имя участника", { exact: true }).fill("Тест")
   await action.getByRole("button", { name: "Добавить", exact: true }).click()
+  await action.getByRole("button", { name: /Параметры звука/ }).click()
   const enable = action.getByRole("button", { name: "Включить звук" })
   await expect(enable).toBeEnabled()
   await enable.click()
@@ -235,10 +244,11 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect.poll(peak).toBeGreaterThan(0.005)
   assert.ok(
     Math.abs(
-      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 0.72,
+      (await audioFrame.evaluate(() => window.__audioProbe.durations.at(-1))) - 5.9,
     ) < 0.01,
   )
   await page.evaluate(url => window.addFrame("action", url), manifest.action.popover)
+  await action.getByRole("button", { name: /Параметры звука/ }).click()
   await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()
   await action.getByRole("button", { name: "Выключить звук" }).click()
   await expect(action.getByRole("button", { name: "Включить звук" })).toBeVisible()
@@ -261,6 +271,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   assert.equal(await audioFrame.evaluate(() => window.__audioProbe.strikes), muted)
   assert.equal(await peak(), 0)
   await page.reload()
+  await action.getByRole("button", { name: /Параметры звука/ }).click()
   await expect(action.getByRole("button", { name: "Включить звук" })).toBeVisible()
   await action.getByRole("button", { name: "Включить звук" }).click()
   await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()

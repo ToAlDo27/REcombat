@@ -205,6 +205,19 @@ for (const clash of [false, true]) {
       if (!clash) await panel.getByRole("button", { name: /Начать бой/ }).click()
       await expect.poll(() => !!badge("turn-mark")).toBe(true)
       await expect.poll(() => badge("shield-value")?.text.plainText).toBe("10")
+      if (!clash) {
+        await panel.getByRole("button", { name: "Состояния", exact: true }).click()
+        const conditions = panel.getByRole("region", { name: "Состояния Манекен" })
+        await conditions.getByLabel("Состояние Манекен").selectOption("cursed")
+        await conditions.getByLabel("Источник состояния Манекен").fill("Кольцо")
+        await conditions.getByRole("button", { name: "Добавить состояние" }).click()
+        await expect
+          .poll(() => badge("condition-label-cursed")?.text.plainText)
+          .toBe("ПРК")
+        await expect
+          .poll(() => item.metadata["com.toaldo27.recombat/conditions"]?.effects?.length)
+          .toBe(1)
+      }
       const full = width()
       if (!clash) await panel.getByLabel("Параметры Манекен", { exact: true }).click()
       if (!clash) {

@@ -50,7 +50,8 @@ window.addEventListener("message", event => {
     const key = JSON.stringify([data.scene, data.turn])
     if (key === lastTurn) return
     lastTurn = key
-    if (preferences.enabled) sound.play(data.cue === "start" ? "start" : "turn")
+    if (preferences.enabled)
+      sound.play(data.cue === "start" ? "start" : data.cue === "round" ? "round" : "turn")
   }
 })
 window.addEventListener(

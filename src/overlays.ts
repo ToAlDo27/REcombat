@@ -1,8 +1,9 @@
 import { tokenBadges } from "./tokenBadges"
+import { conditionBadges } from "./conditionBadges"
 import OBR, { type Item } from "@owlbear-rodeo/sdk"
 import { localOverlays, type OverlayTools } from "./localOverlays"
 import { PREFIX, type Snapshot } from "./types"
-import { normalizeTokenProfile, TOKEN_DATA_KEY } from "./tokenData"
+import { normalizeTokenProfile, readTokenProfile, TOKEN_DATA_KEY } from "./tokenData"
 
 const MARKER = `${PREFIX}/overlay`
 type OverlaySdk = Pick<typeof OBR, "scene">
@@ -23,8 +24,12 @@ async function build(snapshot: Snapshot, { base, getBounds }: OverlayTools) {
     const saved = token.metadata[TOKEN_DATA_KEY]
     const profile =
       snapshot.tokenProfiles?.[token.id] ??
-      (saved && typeof saved === "object" && "schema" in saved && saved.schema === 1
-        ? normalizeTokenProfile(saved)
+      (saved &&
+      typeof saved === "object" &&
+      "schema" in saved &&
+      saved.schema === 1 &&
+      normalizeTokenProfile(saved)
+        ? readTokenProfile(token)
         : null)
     if (profile)
       participants.push({
@@ -48,10 +53,14 @@ async function build(snapshot: Snapshot, { base, getBounds }: OverlayTools) {
         snapshot.settings.highlight &&
         snapshot.turn.active &&
         snapshot.turn.combatantId === combatant.id
-      if (!showHp && !showAc && !active) return
+      const conditions = hideStats ? [] : combatant.conditions ?? []
+      if (!showHp && !showAc && !active && !conditions.length) return
       const box = await getBounds(token)
       desired.push(
         ...tokenBadges(box, combatant, showHp, showAc, active, (kind, position) =>
+          base(snapshot, token, kind, position),
+        ),
+        ...conditionBadges(box, conditions, (kind, position) =>
           base(snapshot, token, kind, position),
         ),
       )

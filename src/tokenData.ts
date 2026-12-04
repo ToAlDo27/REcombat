@@ -1,5 +1,6 @@
 import type { Item } from "@owlbear-rodeo/sdk"
 import { normalizeLssLink } from "./lss"
+import { normalizeCondition } from "./conditions"
 import {
   PREFIX,
   type Combatant,
@@ -8,6 +9,7 @@ import {
 } from "./types"
 
 export const TOKEN_DATA_KEY = `${PREFIX}/token`
+export const TOKEN_CONDITIONS_KEY = `${PREFIX}/conditions`
 const own = (value: object, key: string) =>
   Object.prototype.hasOwnProperty.call(value, key)
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -62,6 +64,17 @@ export function normalizeTokenPatch(value: unknown): TokenProfilePatch | null {
       }
     }
   }
+  if (own(value, "conditions")) {
+    if (!Array.isArray(value.conditions) || value.conditions.length > 64) return null
+    const effects = value.conditions.map(normalizeCondition)
+    if (effects.some(effect => !effect)) return null
+    const normalized = effects.filter(
+      (effect): effect is NonNullable<typeof effect> => !!effect,
+    )
+    if (new Set(normalized.map(effect => effect.id)).size !== normalized.length)
+      return null
+    result.conditions = normalized
+  }
   if (own(value, "initiative")) {
     if (value.initiative !== null && !finite(value.initiative, -1_000_000)) return null
     result.initiative = value.initiative
@@ -112,17 +125,21 @@ export function readTokenProfile(
   const stored = item.metadata?.[TOKEN_DATA_KEY]
   const profile =
     record(stored) && stored.schema === 1 ? normalizeTokenProfile(stored) : null
-  return (
-    profile ?? {
-      name: (item.name || "Без имени").slice(0, 200),
-      hp: 10,
-      maxHp: 10,
-      ac: 10,
-      bonus: 0,
-      initiative: null,
-      faction,
-    }
-  )
+  const base: TokenProfile = profile ?? {
+    name: (item.name || "Без имени").slice(0, 200),
+    hp: 10,
+    maxHp: 10,
+    ac: 10,
+    bonus: 0,
+    initiative: null,
+    faction,
+  }
+  const storedConditions = item.metadata?.[TOKEN_CONDITIONS_KEY]
+  if (record(storedConditions) && storedConditions.schema === 1) {
+    const normalized = normalizeTokenPatch({ conditions: storedConditions.effects })
+    if (normalized?.conditions) return { ...base, conditions: normalized.conditions }
+  }
+  return base
 }
 
 export function tokenProfileFromCombatant(combatant: Combatant): TokenProfile {
@@ -136,6 +153,9 @@ export function tokenProfileFromCombatant(combatant: Combatant): TokenProfile {
     ...(combatant.temporaryAc !== undefined
       ? { temporaryAc: combatant.temporaryAc ? { ...combatant.temporaryAc } : null }
       : {}),
+    ...(combatant.conditions !== undefined
+      ? { conditions: combatant.conditions.map(effect => ({ ...effect })) }
+      : {}),
     bonus,
     initiative,
     faction,
@@ -145,5 +165,12 @@ export function tokenProfileFromCombatant(combatant: Combatant): TokenProfile {
 }
 
 export function tokenMetadata(profile: TokenProfile): TokenProfile & { schema: 1 } {
-  return { schema: 1, ...profile }
+  const portable = { ...profile }
+  delete portable.conditions
+  return { schema: 1, ...portable }
+}
+
+/** A separate key lets older installed versions mirror HP/AC without removing effects. */
+export function tokenConditionMetadata(profile: TokenProfile) {
+  return { schema: 1, effects: (profile.conditions ?? []).map(effect => ({ ...effect })) }
 }

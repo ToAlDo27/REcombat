@@ -3,29 +3,41 @@ import { store } from "./store"
 import { createOverlayRenderer } from "./overlays"
 import { startAudioService } from "./audioService"
 import { startTokenContextMenus } from "./contextMenu"
+import { createRoundAnnouncer } from "./roundAnnouncer"
+import { AUDIO_CONTROL, readAudio } from "./audio"
 
 if (OBR.isAvailable) {
   let stopMenus: (() => void) | undefined
   let stopped = false
   let audio: ReturnType<typeof startAudioService> | undefined
+  let stopAudioControls: (() => void) | undefined
+  const announcer = createRoundAnnouncer()
   OBR.onReady(() => {
     if (stopped) return
     stopMenus = startTokenContextMenus(store)
     audio = startAudioService()
+    stopAudioControls = OBR.broadcast.onMessage(AUDIO_CONTROL, event => {
+      const data = event.data as { command?: string; showRound?: boolean }
+      if (data?.command === "configure" && data.showRound === false) announcer.clear()
+    })
   })
   const overlays = createOverlayRenderer()
   let previousScene = ""
   let previousTurn = ""
   let previousActive = false
+  let previousRound = 1
   let initialized = false
   const stop = store.start()
   const update = () => {
     const snapshot = store.getSnapshot()
     overlays.render(snapshot)
     if (!snapshot.ready) {
+      if (initialized) announcer.clear()
       initialized = false
       return
     }
+    // Effects follow confirmed journal events, not optimistic edits that can fail.
+    if (snapshot.pending) return
     const turn = JSON.stringify([
       snapshot.turn.active,
       snapshot.turn.combatantId,
@@ -35,13 +47,31 @@ if (OBR.isAvailable) {
       previousScene = snapshot.sceneKey
       previousTurn = turn
       previousActive = snapshot.turn.active
+      previousRound = snapshot.turn.round
       initialized = true
       return
     }
     if (previousTurn !== turn) {
       previousTurn = turn
-      const cue = previousActive ? "turn" : "start"
+      const started = !previousActive && snapshot.turn.active
+      const changedRound =
+        previousActive && snapshot.turn.active && snapshot.turn.round !== previousRound
+      const forwardRound = changedRound && snapshot.turn.round > previousRound
+      const cue = started ? "start" : forwardRound ? "round" : "turn"
+      const preferences = audio?.getStatus() ?? readAudio()
+      if ((started || changedRound) && preferences.showRound)
+        announcer.show(
+          started ? snapshot.turn.round : previousRound,
+          snapshot.turn.round,
+          forwardRound &&
+            preferences.enabled &&
+            preferences.volume > 0 &&
+            snapshot.settings.sound &&
+            !!audio?.getStatus().unlocked,
+          started,
+        )
       previousActive = snapshot.turn.active
+      previousRound = snapshot.turn.round
       if (snapshot.turn.active && snapshot.settings.sound)
         audio?.play({
           scene: snapshot.sceneKey,
@@ -57,6 +87,8 @@ if (OBR.isAvailable) {
       stopped = true
       stopMenus?.()
       audio?.destroy()
+      stopAudioControls?.()
+      announcer.destroy()
       unsubscribe()
       stop()
       void overlays.destroy()

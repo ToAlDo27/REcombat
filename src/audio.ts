@@ -11,6 +11,7 @@ export const AUDIO_STATUS = `${scope}/audio-status`
 export interface AudioPreferences {
   enabled: boolean
   volume: number
+  showRound: boolean
 }
 export interface AudioStatus extends AudioPreferences {
   ready: boolean
@@ -21,6 +22,7 @@ export interface AudioStatus extends AudioPreferences {
 export function normalizeAudio(value: Partial<AudioPreferences>): AudioPreferences {
   return {
     enabled: value.enabled !== false,
+    showRound: value.showRound !== false,
     volume:
       typeof value.volume === "number" && Number.isFinite(value.volume)
         ? Math.max(0, Math.min(1, value.volume))
@@ -32,7 +34,7 @@ export function readAudio(): AudioPreferences {
     const value = JSON.parse(localStorage.getItem(AUDIO_KEY) ?? "{}")
     return normalizeAudio(value && typeof value === "object" ? value : {})
   } catch {
-    return { enabled: true, volume: 0.45 }
+    return { enabled: true, volume: 0.45, showRound: true }
   }
 }
 export function saveAudio(value: AudioPreferences) {

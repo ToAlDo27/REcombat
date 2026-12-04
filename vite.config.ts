@@ -10,7 +10,13 @@ export default defineConfig(({ mode }) => {
   return {
     base,
     optimizeDeps: {
-      entries: ["index.html", "background.html", "audio.html", "token.html"],
+      entries: [
+        "index.html",
+        "background.html",
+        "audio.html",
+        "token.html",
+        "round.html",
+      ],
     },
     plugins: [
       react(),
@@ -60,6 +66,7 @@ export default defineConfig(({ mode }) => {
           background: "background.html",
           audio: "audio.html",
           token: "token.html",
+          round: "round.html",
           clash: "clash.html",
           clashBackground: "clash-background.html",
         },

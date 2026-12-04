@@ -11,6 +11,7 @@ import { PREFIX } from "./types"
 export const TOKEN_MENU_IDS = {
   add: `${PREFIX}/add-token`,
   data: `${PREFIX}/token-data`,
+  conditions: `${PREFIX}/token-conditions`,
 } as const
 
 type ContextMenuSdk = Pick<typeof OBR, "contextMenu" | "notification">
@@ -60,16 +61,15 @@ export function startTokenContextMenus(
 ): () => void {
   let stopped = false
   const registered = new Set<string>()
-  const notify = async (
-    message: string,
-    variant: "ERROR" | "INFO" | "SUCCESS",
-  ) => {
+  const notify = async (message: string, variant: "ERROR" | "INFO" | "SUCCESS") => {
     if (!stopped) await sdk.notification.show(message, variant)
   }
   const report = async (error: unknown) => {
     try {
       await notify(
-        error instanceof Error ? error.message : "Не удалось выполнить действие REcombat.",
+        error instanceof Error
+          ? error.message
+          : "Не удалось выполнить действие REcombat.",
         "ERROR",
       )
     } catch {
@@ -91,7 +91,8 @@ export function startTokenContextMenus(
       throw new Error("Токен недоступен или уже удалён из текущей сцены.")
     return { snapshot, items }
   }
-  const action = (run: (context: ContextMenuContext) => Promise<void>) =>
+  const action =
+    (run: (context: ContextMenuContext) => Promise<void>) =>
     async (context: ContextMenuContext) => {
       if (stopped) return
       try {
@@ -125,6 +126,14 @@ export function startTokenContextMenus(
       onClick: action(async context => {
         const { items } = currentTokens(context)
         await openWindow(items[0].id, "data")
+      }),
+    },
+    {
+      id: TOKEN_MENU_IDS.conditions,
+      icons: [{ icon, label: "Состояния · REcombat", filter: tokenFilter(true) }],
+      onClick: action(async context => {
+        const { items } = currentTokens(context)
+        await openWindow(items[0].id, "conditions")
       }),
     },
   ]

@@ -6,6 +6,13 @@
   border-radius: 7px;
   color: #eeeae2;
 }
+.audio-controls {
+  margin: 10px 0;
+}
+.audio-settings-trigger {
+  font-size: 11px;
+  padding: 7px 10px;
+}
 .audio-topline,
 .audio-volume {
   display: flex;
@@ -41,4 +48,19 @@
   margin: 5px 0 0;
   color: #ffb7a6;
   font-size: 11px;
+}
+.audio-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  font-size: 11px;
+}
+.audio-check input {
+  accent-color: #d7c8a9;
+}
+.audio-hint {
+  color: #b6b7ae;
+  margin: 8px 0 0;
+  font-size: 10px;
 }

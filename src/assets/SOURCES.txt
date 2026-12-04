@@ -12,5 +12,7 @@ https://freesound.org/people/adharca/sounds/539956/
 turn-sword.mp3: edited excerpt of "Sword_Clash (33).wav" by JohnBuhr.
 https://freesound.org/people/JohnBuhr/sounds/326807/
 
-These source recordings are dedicated to the public domain under CC0 1.0:
+round-horn.mp3: edited excerpt of "боевой - горн.mp3" supplied by the user.
+
+The Freesound source recordings above are dedicated to the public domain under CC0 1.0:
 https://creativecommons.org/publicdomain/zero/1.0/

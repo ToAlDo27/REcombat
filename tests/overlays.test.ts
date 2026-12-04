@@ -124,6 +124,51 @@ const named = (items: Item[], kind: string) =>
 describe("local token overlays", () => {
   beforeEach(() => vi.restoreAllMocks())
 
+  it("shows one labelled marker per condition and cleans it up with the token", async () => {
+    const state = fixture()
+    state.combatants[0].conditions = [
+      {
+        id: "one",
+        condition: "poisoned",
+        source: "яд",
+        duration: 2,
+        remaining: 2,
+        timing: "round",
+      },
+      {
+        id: "two",
+        condition: "poisoned",
+        source: "ловушка",
+        duration: null,
+        remaining: null,
+        timing: "round",
+      },
+      {
+        id: "curse",
+        condition: "cursed",
+        source: "",
+        duration: null,
+        remaining: null,
+        timing: "round",
+      },
+    ]
+    const mock = host()
+    const renderer = createOverlayRenderer(mock.sdk as never)
+    renderer.render(state)
+    await vi.waitFor(() =>
+      expect(
+        (named(mock.items(), "condition-label-poisoned") as Text)?.text.plainText,
+      ).toBe("ЯД2"),
+    )
+    expect((named(mock.items(), "condition-label-cursed") as Text).text.plainText).toBe(
+      "ПРК",
+    )
+    expect(named(mock.items(), "condition-cursed").attachedTo).toBe("one")
+    renderer.render({ ...state, combatants: [], removedTokenIds: ["one"] })
+    await vi.waitFor(() => expect(mock.items()).toEqual([]))
+    await renderer.destroy()
+  })
+
   it("shows temporary AC on a blue shield and restores the steel shield after expiry", async () => {
     const state = fixture()
     const mock = host()

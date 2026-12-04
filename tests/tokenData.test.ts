@@ -3,11 +3,34 @@ import type { Item } from "@owlbear-rodeo/sdk"
 import {
   normalizeTokenPatch,
   readTokenProfile,
+  TOKEN_CONDITIONS_KEY,
   TOKEN_DATA_KEY,
+  tokenConditionMetadata,
   tokenMetadata,
 } from "../src/tokenData"
 
 describe("portable token profiles", () => {
+  it("keeps conditions in a separate portable key compatible with older token writers", () => {
+    const item = { name: "Token", metadata: {} } as Item
+    const effect = {
+      id: "curse",
+      condition: "cursed" as const,
+      source: "кольцо",
+      timing: "round" as const,
+      duration: null,
+      remaining: null,
+    }
+    const profile = { ...readTokenProfile(item), conditions: [effect] }
+    item.metadata[TOKEN_DATA_KEY] = tokenMetadata(profile)
+    item.metadata[TOKEN_CONDITIONS_KEY] = tokenConditionMetadata(profile)
+    expect(item.metadata[TOKEN_DATA_KEY]).not.toHaveProperty("conditions")
+    // Older versions update only the standard profile and preserve sibling metadata keys.
+    item.metadata = {
+      ...item.metadata,
+      [TOKEN_DATA_KEY]: { ...tokenMetadata(profile), hp: 7 },
+    }
+    expect(readTokenProfile(item)).toMatchObject({ hp: 7, conditions: [effect] })
+  })
   it("reads valid data, clamps HP and defaults invalid metadata safely", () => {
     const item = { name: "Token", metadata: {} } as Item
     const profile = readTokenProfile(item, "pc")

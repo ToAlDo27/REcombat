@@ -13,13 +13,18 @@ import {
   normalizeTokenPatch,
   normalizeTokenProfile,
   readTokenProfile,
+  TOKEN_CONDITIONS_KEY,
   TOKEN_DATA_KEY,
+  tokenConditionMetadata,
   tokenMetadata,
 } from "./tokenData"
 import {
   PREFIX,
   type Actor,
   type Combatant,
+  type ConditionEffect,
+  type ConditionPatch,
+  type ConditionTarget,
   type Command,
   type Operation,
   type RollResult,
@@ -316,6 +321,32 @@ export class CombatStore {
   private authorize(command: Command, actor: Actor): void {
     const state = this.snapshot
     if (
+      command.kind === "conditionAdd" ||
+      command.kind === "conditionUpdate" ||
+      command.kind === "conditionRemove"
+    ) {
+      const target = command.target
+      if ("tokenId" in target) {
+        this.authorize(
+          { kind: "token", tokenId: target.tokenId, base: target.base, patch: {} },
+          actor,
+        )
+        const c = state.combatants.find(row => row.tokenId === target.tokenId)
+        if (
+          actor.role !== "GM" &&
+          state.settings.hideNpcStats &&
+          (c?.faction ?? target.base.faction) === "npc"
+        )
+          throw new Error("Состояния NPC скрыты ведущим.")
+      } else {
+        this.authorize({ kind: "patch", id: target.id, patch: {} }, actor)
+        const c = state.combatants.find(row => row.id === target.id)
+        if (actor.role !== "GM" && state.settings.hideNpcStats && c?.faction === "npc")
+          throw new Error("Состояния NPC скрыты ведущим.")
+      }
+      return
+    }
+    if (
       (command.kind === "token" || command.kind === "patch") &&
       command.patch.ac !== undefined &&
       (!Number.isInteger(command.patch.ac) ||
@@ -432,18 +463,34 @@ export class CombatStore {
           .filter(
             item =>
               profiles[item.id] &&
-              !sameData(item.metadata?.[TOKEN_DATA_KEY], tokenMetadata(profiles[item.id])),
+              (!sameData(
+                item.metadata?.[TOKEN_DATA_KEY],
+                tokenMetadata(profiles[item.id]),
+              ) ||
+                ((profiles[item.id].conditions !== undefined ||
+                  item.metadata?.[TOKEN_CONDITIONS_KEY] !== undefined) &&
+                  !sameData(
+                    item.metadata?.[TOKEN_CONDITIONS_KEY],
+                    tokenConditionMetadata(profiles[item.id]),
+                  ))),
           )
           .map(item => item.id)
         if (!ids.length) continue
         await this.sdk.scene.items.updateItems!(ids, drafts => {
           for (const item of drafts) {
             const profile = profiles[item.id]
-            if (profile)
-              item.metadata = {
+            if (profile) {
+              const metadata: Metadata = {
                 ...item.metadata,
                 [TOKEN_DATA_KEY]: tokenMetadata(profile),
               }
+              if (
+                profile.conditions !== undefined ||
+                item.metadata?.[TOKEN_CONDITIONS_KEY] !== undefined
+              )
+                metadata[TOKEN_CONDITIONS_KEY] = tokenConditionMetadata(profile)
+              item.metadata = metadata
+            }
           }
         })
       }
@@ -489,6 +536,81 @@ export class CombatStore {
         this.snapshot.tokenProfiles[tokenId] ??
         readTokenProfile(item, actor.role === "GM" ? "npc" : "pc"),
     })
+  }
+
+  private conditionTarget(target: { id: string } | { tokenId: string }): ConditionTarget {
+    if ("id" in target) {
+      const combatant = this.snapshot.combatants.find(row => row.id === target.id)
+      return combatant?.tokenId
+        ? this.conditionTarget({ tokenId: combatant.tokenId })
+        : target
+    }
+    const actor = this.requireActor()
+    const item = this.snapshot.items.find(row => row.id === target.tokenId)
+    if (!item) throw new Error("Токен уже удалён из сцены.")
+    return {
+      tokenId: target.tokenId,
+      base:
+        this.snapshot.tokenProfiles[target.tokenId] ??
+        readTokenProfile(item, actor.role === "GM" ? "npc" : "pc"),
+    }
+  }
+
+  addCondition = async (
+    target: { id: string } | { tokenId: string },
+    effect: Omit<ConditionEffect, "id" | "remaining">,
+  ): Promise<void> => {
+    const resolved = this.conditionTarget(target)
+    const current =
+      "tokenId" in resolved
+        ? this.snapshot.tokenProfiles[resolved.tokenId]?.conditions ??
+          resolved.base.conditions
+        : this.snapshot.combatants.find(row => row.id === resolved.id)?.conditions
+    if (
+      (current?.length ?? 0) >= 64 &&
+      !(
+        effect.condition === "exhaustion" &&
+        current?.some(item => item.condition === "exhaustion")
+      )
+    )
+      throw new Error(
+        "На участнике может быть не более 64 активных источников состояний.",
+      )
+    await this.dispatch({
+      kind: "conditionAdd",
+      target: resolved,
+      effect: { ...effect, id: this.uuid(), remaining: effect.duration },
+    })
+  }
+
+  removeCondition = async (
+    target: { id: string } | { tokenId: string },
+    effectId: string,
+  ): Promise<void> => {
+    await this.dispatch({
+      kind: "conditionRemove",
+      target: this.conditionTarget(target),
+      effectId,
+    })
+  }
+
+  updateCondition = async (
+    target: { id: string } | { tokenId: string },
+    effectId: string,
+    patch: ConditionPatch,
+  ): Promise<void> => {
+    if (!Object.keys(patch).length) return
+    const resolved = this.conditionTarget(target)
+    const effects =
+      "tokenId" in resolved
+        ? this.snapshot.tokenProfiles[resolved.tokenId]?.conditions ??
+          resolved.base.conditions
+        : this.snapshot.combatants.find(row => row.id === resolved.id)?.conditions
+    const existing = effects?.find(effect => effect.id === effectId)
+    if (!existing) throw new Error("Состояние уже снято или его срок истёк.")
+    if (patch.level !== undefined && existing.condition !== "exhaustion")
+      throw new Error("Уровень можно указать только для истощения.")
+    await this.dispatch({ kind: "conditionUpdate", target: resolved, effectId, patch })
   }
 
   addTokens = async (
@@ -615,6 +737,7 @@ export class CombatStore {
       round,
       active: true,
       expectedEventId: state.turn.eventId,
+      direction,
     })
   }
 }

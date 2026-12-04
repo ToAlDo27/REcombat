@@ -25,6 +25,48 @@ export interface TemporaryAc {
   duration: number
   remaining: number
 }
+export type ConditionId =
+  | "blinded"
+  | "charmed"
+  | "deafened"
+  | "exhaustion"
+  | "frightened"
+  | "grappled"
+  | "incapacitated"
+  | "invisible"
+  | "paralyzed"
+  | "petrified"
+  | "poisoned"
+  | "prone"
+  | "restrained"
+  | "stunned"
+  | "unconscious"
+  | "cursed"
+export type ConditionTiming = "round" | "start" | "end"
+export interface ConditionEffect {
+  id: string
+  condition: ConditionId
+  source: string
+  duration: number | null
+  remaining: number | null
+  timing: ConditionTiming
+  /** Current exhaustion level, when this is an exhaustion effect. */
+  level?: number
+}
+export type ConditionPatch = Partial<
+  Pick<ConditionEffect, "source" | "duration" | "timing" | "level">
+>
+export type ConditionTarget = { id: string } | { tokenId: string; base: TokenProfile }
+export interface ConditionEvent {
+  id: string
+  round: number
+  name: string
+  condition: ConditionId
+  source: string
+  action: "added" | "updated" | "removed" | "expired" | "restored"
+  combatantId?: string
+  tokenId?: string
+}
 export interface TokenProfile {
   name: string
   initiative: number | null
@@ -34,6 +76,7 @@ export interface TokenProfile {
   maxHp: number
   ac: number
   temporaryAc?: TemporaryAc | null
+  conditions?: ConditionEffect[]
   faction: "pc" | "npc"
   /** null/omitted follows the room setting. */
   rollMode?: RollResult["mode"] | null
@@ -73,6 +116,7 @@ export interface CombatState {
   settings: Settings
   turn: Turn
   opCount: number
+  conditionEvents?: ConditionEvent[]
 }
 export type Command =
   | { kind: "add"; combatant: Combatant; initiative?: TokenInitiative }
@@ -81,6 +125,14 @@ export type Command =
   | { kind: "damage"; ids: string[]; amount: number }
   | { kind: "hp"; id: string; delta: number }
   | { kind: "temporaryAcValue"; id: string; value: number }
+  | { kind: "conditionAdd"; target: ConditionTarget; effect: ConditionEffect }
+  | {
+      kind: "conditionUpdate"
+      target: ConditionTarget
+      effectId: string
+      patch: ConditionPatch
+    }
+  | { kind: "conditionRemove"; target: ConditionTarget; effectId: string }
   | { kind: "remove"; id: string }
   | { kind: "roll"; id: string; result: RollResult }
   | { kind: "settings"; patch: Partial<Settings> }
@@ -90,6 +142,7 @@ export type Command =
       round: number
       active: boolean
       expectedEventId: string | null
+      direction?: 1 | -1
     }
   | { kind: "resetInitiative" }
 export type Operation = Command & {
