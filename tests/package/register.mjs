@@ -98,6 +98,33 @@ async function room(page, manifest, item) {
     const board = id.includes("_LOCAL_") ? [...local.values()] : state.items
     try {
       switch (id) {
+        case "OBR_MODAL_OPEN":
+          if (data.id === "com.toaldo27.recombat/conditions-window") {
+            await page.evaluate(
+              ({ modal, ref }) => {
+                const frame = document.createElement("iframe")
+                frame.name = "conditions-modal"
+                frame.width = String(modal.width)
+                frame.height = String(modal.height)
+                frame.src =
+                  modal.url + (modal.url.includes("?") ? "&" + ref.slice(1) : ref)
+                frame.onload = () =>
+                  frame.contentWindow.postMessage(
+                    { id: "OBR_READY", data: { ref: "trial", userId: "gm" } },
+                    location.origin,
+                  )
+                document.body.append(frame)
+              },
+              { modal: data, ref },
+            )
+          }
+          return {}
+        case "OBR_MODAL_CLOSE":
+          if (data.id === "com.toaldo27.recombat/conditions-window")
+            await page.evaluate(() =>
+              document.querySelector('iframe[name="conditions-modal"]')?.remove(),
+            )
+          return {}
         case "OBR_SCENE_LOCAL_GET_ALL_ITEMS":
           state.localReads++
           return { items: board }
@@ -207,8 +234,9 @@ for (const clash of [false, true]) {
       await expect.poll(() => badge("shield-value")?.text.plainText).toBe("10")
       if (!clash) {
         await panel.getByRole("button", { name: "Состояния", exact: true }).click()
-        const conditions = panel.getByRole("region", { name: "Состояния Манекен" })
-        await conditions.getByLabel("Состояние Манекен").selectOption("cursed")
+        const modal = page.frameLocator('[name="conditions-modal"]')
+        const conditions = modal.getByRole("region", { name: "Состояния Манекен" })
+        await modal.getByRole("button", { name: "Проклят" }).click()
         await conditions.getByLabel("Источник состояния Манекен").fill("Кольцо")
         await conditions.getByRole("button", { name: "Добавить состояние" }).click()
         await expect
@@ -217,6 +245,7 @@ for (const clash of [false, true]) {
         await expect
           .poll(() => item.metadata["com.toaldo27.recombat/conditions"]?.effects?.length)
           .toBe(1)
+        await modal.getByRole("button", { name: "Закрыть окно состояний" }).click()
       }
       const full = width()
       if (!clash) await panel.getByLabel("Параметры Манекен", { exact: true }).click()

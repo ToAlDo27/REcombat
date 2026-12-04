@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { PREFIX } from "./types"
+import { openConditionWindow } from "./conditionWindowApi"
 
 export const TOKEN_WINDOW_ID = `${PREFIX}/token-window`
 
@@ -8,6 +9,7 @@ export async function openTokenWindow(
   tokenId: string,
   tab: "data" | "conditions" = "data",
 ): Promise<void> {
+  if (tab === "conditions") return openConditionWindow({ tokenId })
   const url = new URL("token.html", document.baseURI)
   url.searchParams.set("token", tokenId)
   url.searchParams.set("tab", tab)

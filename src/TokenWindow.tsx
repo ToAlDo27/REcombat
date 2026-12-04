@@ -5,7 +5,8 @@ import { canEdit } from "./model"
 import TokenEditor from "./TokenEditor"
 import { readTokenProfile } from "./tokenData"
 import { TOKEN_WINDOW_ID } from "./tokenWindowApi"
-import { ConditionPanel } from "./ConditionPanel"
+import { openConditionWindow } from "./conditionWindowApi"
+import "./conditions.css"
 
 const query = new URLSearchParams(location.search)
 const tokenId = query.get("token") ?? ""
@@ -14,9 +15,6 @@ export function TokenWindow() {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [remove, setRemove] = useState(false)
-  const [tab, setTab] = useState<"data" | "conditions">(
-    query.get("tab") === "conditions" ? "conditions" : "data",
-  )
   useEffect(() => store.start(), [])
   const close = () => {
     void OBR.modal.close(TOKEN_WINDOW_ID).catch(() => undefined)
@@ -89,108 +87,94 @@ export function TokenWindow() {
           ) : (
             <>
               <nav className="token-tabs" aria-label="Разделы токена">
-                <button
-                  type="button"
-                  aria-pressed={tab === "data"}
-                  onClick={() => setTab("data")}
-                >
+                <button type="button" aria-pressed="true">
                   Данные
                 </button>
                 <button
                   type="button"
-                  aria-pressed={tab === "conditions"}
-                  onClick={() => setTab("conditions")}
+                  onClick={() =>
+                    void perform(async () => {
+                      await openConditionWindow({ tokenId })
+                      await OBR.modal.close(TOKEN_WINDOW_ID)
+                    })
+                  }
                 >
                   Состояния
                 </button>
               </nav>
-              {tab === "conditions" ? (
-                <ConditionPanel
-                  key={snapshot.sceneKey + item.id}
-                  name={profile.name}
-                  effects={profile.conditions}
-                  disabled={!editable || busy}
-                  onAdd={effect => store.addCondition({ tokenId: item.id }, effect)}
-                  onUpdate={(id, patch) =>
-                    store.updateCondition({ tokenId: item.id }, id, patch)
-                  }
-                  onRemove={id => store.removeCondition({ tokenId: item.id }, id)}
-                />
-              ) : (
-                <>
-                  <div className="token-summary" aria-label="Состояние токена">
-                    <span>
-                      ХП{" "}
-                      <b>
-                        {profile.hp}/{profile.maxHp}
-                      </b>
-                    </span>
-                    <span
-                      className={profile.temporaryAc ? "temporary-ac-value" : undefined}
-                    >
-                      КЗ <b>{profile.temporaryAc?.value ?? profile.ac}</b>
-                      {profile.temporaryAc &&
-                        ` (временно, ${profile.temporaryAc.remaining} р.)`}
-                    </span>
-                    <span>
-                      Инициатива <b>{profile.initiative ?? "—"}</b>
-                    </span>
-                  </div>
-                  <div className="token-battle-actions">
-                    {combatant ? (
-                      <>
-                        <button
-                          disabled={!editable || busy}
-                          onClick={() => void perform(() => store.roll(combatant.id))}
-                        >
-                          ⚄ Бросить инициативу
-                        </button>
-                        <button
-                          className="quiet"
-                          disabled={!editable || busy}
-                          onClick={() => setRemove(!remove)}
-                        >
-                          Убрать из боя
-                        </button>
-                      </>
-                    ) : (
-                      <span className="save-note">
-                        Сохраните карточку или добавьте токен в бой кнопкой ниже.
-                      </span>
-                    )}
-                  </div>
-                  {remove && combatant && (
-                    <div className="confirm">
-                      <span>Убрать из боя, сохранив карточку?</span>
+              <>
+                <div className="token-summary" aria-label="Состояние токена">
+                  <span>
+                    ХП{" "}
+                    <b>
+                      {profile.hp}/{profile.maxHp}
+                    </b>
+                  </span>
+                  <span
+                    className={profile.temporaryAc ? "temporary-ac-value" : undefined}
+                  >
+                    КЗ <b>{profile.temporaryAc?.value ?? profile.ac}</b>
+                    {profile.temporaryAc &&
+                      ` (временно, ${profile.temporaryAc.remaining} р.)`}
+                  </span>
+                  <span>
+                    Инициатива <b>{profile.initiative ?? "—"}</b>
+                  </span>
+                </div>
+                <div className="token-battle-actions">
+                  {combatant ? (
+                    <>
                       <button
-                        disabled={busy}
-                        onClick={() =>
-                          void perform(async () => {
-                            await store.dispatch({ kind: "remove", id: combatant.id })
-                            setRemove(false)
-                          })
-                        }
+                        disabled={!editable || busy}
+                        onClick={() => void perform(() => store.roll(combatant.id))}
                       >
-                        Убрать
+                        ⚄ Бросить инициативу
                       </button>
-                      <button onClick={() => setRemove(false)}>Отмена</button>
-                    </div>
+                      <button
+                        className="quiet"
+                        disabled={!editable || busy}
+                        onClick={() => setRemove(!remove)}
+                      >
+                        Убрать из боя
+                      </button>
+                    </>
+                  ) : (
+                    <span className="save-note">
+                      Сохраните карточку или добавьте токен в бой кнопкой ниже.
+                    </span>
                   )}
-                  <TokenEditor
-                    key={snapshot.sceneKey + item.id}
-                    inline
-                    item={item}
-                    profile={profile}
-                    combatant={combatant}
-                    settings={snapshot.settings}
-                    defaultFaction={snapshot.actor?.role === "GM" ? "npc" : "pc"}
-                    disabled={!editable || busy}
-                    onSave={patch => store.saveTokenProfile(item.id, patch)}
-                    onAdd={initiative => store.addTokens([item], { initiative })}
-                    onClose={close}
-                  />
-                </>
-              )}
+                </div>
+                {remove && combatant && (
+                  <div className="confirm">
+                    <span>Убрать из боя, сохранив карточку?</span>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void perform(async () => {
+                          await store.dispatch({ kind: "remove", id: combatant.id })
+                          setRemove(false)
+                        })
+                      }
+                    >
+                      Убрать
+                    </button>
+                    <button onClick={() => setRemove(false)}>Отмена</button>
+                  </div>
+                )}
+                <TokenEditor
+                  key={snapshot.sceneKey + item.id}
+                  inline
+                  item={item}
+                  profile={profile}
+                  combatant={combatant}
+                  settings={snapshot.settings}
+                  defaultFaction={snapshot.actor?.role === "GM" ? "npc" : "pc"}
+                  disabled={!editable || busy}
+                  onSave={patch => store.saveTokenProfile(item.id, patch)}
+                  onAdd={initiative => store.addTokens([item], { initiative })}
+                  onClose={close}
+                />
+              </>
             </>
           )}
         </>

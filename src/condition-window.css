@@ -1,0 +1,325 @@
+.condition-window {
+  --line: #3a3b38;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  color: #eeede9;
+  background: #1d201d;
+}
+.condition-window-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 21px 20px 17px;
+  border-bottom: 1px solid var(--line);
+}
+.condition-window-header small {
+  color: #a9aaa2;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+.condition-window-header h1 {
+  margin: 8px 0 5px;
+  font-size: 19px;
+  line-height: 1.1;
+}
+.condition-window-header p {
+  margin: 0;
+  color: #b6b9b1;
+  font-size: 11px;
+}
+.condition-window-header .condition-close {
+  align-self: flex-start;
+  background: transparent;
+  border: 0;
+  padding: 0 6px;
+  font-size: 20px;
+  line-height: 1;
+}
+.condition-window-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.17fr) minmax(0, 0.96fr);
+  min-height: 0;
+  overflow: auto;
+}
+.condition-chooser,
+.condition-editor {
+  min-width: 0;
+  padding: 17px 19px 24px;
+}
+.condition-chooser {
+  border-right: 1px solid var(--line);
+}
+.condition-section-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.condition-section-title small {
+  color: #b6b9b1;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.condition-window input,
+.condition-window select {
+  font-size: 12px;
+  min-height: 36px;
+}
+.condition-window :focus-visible {
+  outline: 2px solid #d7c8a9;
+  outline-offset: 2px;
+}
+.condition-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 9px;
+}
+.condition-grid button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 33px;
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 11px;
+  background: #292e29;
+  border-color: #3c463c;
+}
+.condition-grid button.selected {
+  border-color: #b4b99e;
+  background: #404b3e;
+}
+.condition-grid button:hover {
+  background: #3b473b;
+}
+.condition-grid button span:nth-child(2) {
+  flex: 1;
+}
+.condition-window svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  color: #b8cdb5;
+}
+.condition-chooser-note {
+  color: #a9b0a7;
+  font-size: 10px;
+  margin-top: 14px;
+}
+.condition-token-legend {
+  color: #b6b9b1;
+  font-size: 11px;
+}
+.condition-token-legend summary {
+  cursor: pointer;
+}
+.condition-token-legend ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+}
+.condition-token-legend b {
+  display: inline-block;
+  min-width: 27px;
+  color: #d7c8a9;
+}
+.condition-token-legend small {
+  line-height: 1.5;
+}
+.condition-field {
+  display: grid;
+  gap: 5px;
+  font-size: 11px;
+  color: #d3d5cd;
+}
+.condition-field input,
+.condition-field select {
+  width: 100%;
+}
+.condition-selected {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 15px;
+}
+.condition-selected-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #718a72;
+  border-radius: 6px;
+  background: #384939;
+}
+.condition-selected-icon svg {
+  width: 19px;
+  height: 19px;
+}
+.condition-selected strong,
+.condition-selected small {
+  display: block;
+}
+.condition-selected strong {
+  font-size: 14px;
+}
+.condition-selected small {
+  color: #adbaaa;
+  margin-top: 3px;
+  font-size: 10px;
+}
+.condition-rule {
+  min-height: 34px;
+  margin: 11px 0;
+  color: #d9dbd4;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.condition-rule-note,
+.condition-duration-note {
+  color: #aeb9aa;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.condition-rule-note {
+  margin: 12px 0 16px;
+}
+.condition-modal-form fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid #71766d;
+  padding: 10px;
+}
+.condition-modal-form legend {
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.condition-radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+.condition-radio input {
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  accent-color: #d7c8a9;
+}
+.condition-duration-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) minmax(0, 2.5fr);
+  gap: 8px;
+}
+.condition-submit-row {
+  display: flex;
+  gap: 6px;
+}
+.condition-window button {
+  font-size: 11px;
+}
+.condition-submit-row .condition-submit {
+  flex: 1;
+  color: #24231f;
+  background: #d7c8a9;
+  border-color: #d7c8a9;
+}
+.condition-submit-row .condition-submit:hover {
+  background: #e6d9bb;
+}
+.condition-extra {
+  justify-self: start;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.condition-extra:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+.condition-active {
+  border-top: 1px solid var(--line);
+  margin-top: 15px;
+  padding-top: 14px;
+}
+.condition-active ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.condition-active li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px;
+  background: #293229;
+  border: 1px solid #465346;
+  border-radius: 5px;
+}
+.condition-active-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.condition-active-copy strong,
+.condition-active-copy small {
+  display: block;
+  font-size: 10px;
+}
+.condition-active-copy small {
+  color: #bdc9bc;
+  margin-top: 3px;
+}
+.condition-active li button {
+  border: 0;
+  padding: 4px;
+  background: transparent;
+}
+.condition-active > p {
+  color: #b6b9b1;
+  font-size: 11px;
+}
+.condition-history {
+  margin-bottom: 0;
+}
+.condition-window-footer {
+  border-top: 1px solid var(--line);
+  padding: 10px 19px;
+  color: #a6aca3;
+  font-size: 10px;
+}
+.condition-window-message {
+  margin: 0;
+  padding: 20px;
+}
+@media (max-width: 720px) {
+  .condition-window-body {
+    display: block;
+  }
+  .condition-chooser {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .condition-chooser,
+  .condition-editor {
+    padding: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .condition-window-body {
+    scroll-behavior: auto;
+  }
+}

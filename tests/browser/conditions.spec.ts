@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import type { Image, Item } from "@owlbear-rodeo/sdk"
 import { SharedScene, add, edit, rows, type MockWindow } from "./room"
 import { readTokenProfile } from "../../src/tokenData"
+import { installModalHost, modalFrame } from "./modal-host"
 
 const token: Image = {
   id: "conditions-hero",
@@ -45,7 +46,12 @@ test("conditions, sources, timers and token markers synchronize for two players"
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок", "PLAYER")
   await gm.setViewportSize({ width: 400, height: 900 })
-  await Promise.all([background(gm), background(player)])
+  await Promise.all([
+    background(gm),
+    background(player),
+    installModalHost(gm),
+    installModalHost(player),
+  ])
   await gm.evaluate(() => {
     const mock = (window as MockWindow).__obrMock
     mock.selection = ["conditions-hero"]
@@ -62,12 +68,15 @@ test("conditions, sources, timers and token markers synchronize for two players"
     gmCard.getByRole("button", { name: /^Состояния/ }).click(),
     playerCard.getByRole("button", { name: /^Состояния/ }).click(),
   ])
-  const gmPanel = gmCard.getByRole("region", { name: "Состояния Страж" })
-  const playerPanel = playerCard.getByRole("region", { name: "Состояния Страж" })
-  await gmPanel.getByLabel("Состояние Страж").selectOption("poisoned")
+  const gmModal = await modalFrame(gm, "conditions")
+  const playerModal = await modalFrame(player, "conditions")
+  const gmPanel = gmModal.getByRole("region", { name: "Состояния Страж" })
+  const playerPanel = playerModal.getByRole("region", { name: "Состояния Страж" })
+  await gmModal.getByRole("button", { name: "Отравлен" }).click()
+  await gmPanel.getByLabel("Указать срок").check()
   await gmPanel.getByLabel("Раунды состояния Страж").fill("2")
   await gmPanel.getByLabel("Источник состояния Страж").fill("Яд")
-  await playerPanel.getByLabel("Состояние Страж").selectOption("cursed")
+  await playerModal.getByRole("button", { name: "Проклят" }).click()
   await playerPanel.getByLabel("Источник состояния Страж").fill("Проклятие")
   await Promise.all([
     gmPanel.getByRole("button", { name: "Добавить состояние" }).click(),
@@ -81,6 +90,9 @@ test("conditions, sources, timers and token markers synchronize for two players"
   await expect(playerPanel.getByText("Яд · 2 р. · смена раунда")).toBeVisible()
   expect(
     await gm.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true)
+  expect(
+    await gmModal.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true)
   await gm.screenshot({ path: "test-results/conditions-400.png", fullPage: true })
 
@@ -97,12 +109,15 @@ test("conditions, sources, timers and token markers synchronize for two players"
   await gm.getByRole("button", { name: /^Следующий ход/ }).click()
   await expect.poll(async () => !!(await marker(player, "poisoned"))).toBe(false)
   await expect.poll(async () => !!(await marker(player, "cursed"))).toBe(true)
-  await gm.getByRole("button", { name: /^Состояния участников/ }).click()
-  await gm.getByText("Журнал состояний и раундов").click()
-  await expect(gm.getByText(/Раунд 3 · Страж: Отравлен — срок истёк/)).toBeVisible()
+  await gmModal.getByText("Журнал состояний и раундов").click()
+  await expect(gmModal.getByText(/Раунд 3 · Страж: Отравлен — срок истёк/)).toBeVisible()
   await gm.getByRole("button", { name: "Предыдущий ход" }).click()
   await expect.poll(async () => !!(await marker(player, "poisoned"))).toBe(true)
   await expect(playerPanel.getByText("Яд ловушки · 1 р. · смена раунда")).toBeVisible()
+  await gmModal.getByLabel("Участник для состояний").selectOption({ label: "Лучник" })
+  await expect(gmModal.getByRole("region", { name: "Состояния Лучник" })).toBeVisible()
+  await gmModal.getByLabel("Участник для состояний").selectOption({ label: "Страж" })
+  await expect(gmModal.getByText("Яд ловушки · 1 р. · смена раунда")).toBeVisible()
   scene.assertAtomicWrites()
   expect(scene.errors).toEqual([])
 })

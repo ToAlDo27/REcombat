@@ -1,7 +1,8 @@
-import { expect, test, type Frame, type Page } from "@playwright/test"
-import type { ContextMenuItem, Image, Metadata, Modal } from "@owlbear-rodeo/sdk"
+import { expect, test, type Page } from "@playwright/test"
+import type { ContextMenuItem, Image, Metadata } from "@owlbear-rodeo/sdk"
 import type { Snapshot } from "../../src/types"
 import { SharedScene, type MockWindow } from "./room"
+import { installModalHost, modalFrame } from "./modal-host"
 
 const PREFIX = "com.toaldo27.recombat"
 const PROFILE_KEY = `${PREFIX}/token`
@@ -93,52 +94,6 @@ async function background(scene: SharedScene, page: Page) {
   expect(scene.errors).toEqual([])
 }
 
-async function installModalHost(page: Page) {
-  await page.exposeFunction("__obrOpenModal", async (modal: Modal) => {
-    await page.evaluate(modal => {
-      document.querySelector("iframe[data-obr-modal]")?.remove()
-      const frame = document.createElement("iframe")
-      frame.dataset.obrModal = modal.id
-      frame.title = "Owlbear extension modal"
-      const url = new URL(modal.url, location.href)
-      const query = new URLSearchParams(location.search)
-      for (const key of ["client", "role"])
-        if (query.has(key)) url.searchParams.set(key, query.get(key)!)
-      frame.src = url.href
-      frame.width = String(modal.width ?? 560)
-      frame.height = String(modal.height ?? 820)
-      frame.style.maxWidth = "100vw"
-      frame.style.border = "0"
-      document.body.style.margin = "0"
-      document.body.append(frame)
-    }, modal)
-  })
-  await page.exposeFunction("__obrCloseModal", async (id: string) => {
-    await page.evaluate(id => {
-      const frame = document.querySelector<HTMLIFrameElement>("iframe[data-obr-modal]")
-      if (frame?.dataset.obrModal === id) frame.remove()
-    }, id)
-  })
-}
-
-async function modalFrame(
-  page: Page,
-  tab: "data" | "lss" | "conditions",
-): Promise<Frame> {
-  await expect
-    .poll(() =>
-      page.frames().some(frame => {
-        const url = new URL(frame.url(), "http://127.0.0.1:4175")
-        return url.pathname === "/token.html" && url.searchParams.get("tab") === tab
-      }),
-    )
-    .toBe(true)
-  return page.frames().find(frame => {
-    const url = new URL(frame.url(), "http://127.0.0.1:4175")
-    return url.pathname === "/token.html" && url.searchParams.get("tab") === tab
-  })!
-}
-
 test("a token's condition menu works while the main panel is closed", async ({
   context,
 }) => {
@@ -147,10 +102,27 @@ test("a token's condition menu works while the main panel is closed", async ({
   const master = await scene.page(context, "Мастер", "GM", "/background.html")
   await background(scene, master)
   await installModalHost(master)
+  await master.setViewportSize({ width: 1100, height: 980 })
+  const writesBeforeOpen = scene.writes.length
   await clickMenu(master, MENU.conditions)
   const modal = await modalFrame(master, "conditions")
   const panel = modal.getByRole("region", { name: "Состояния Страж" })
-  await panel.getByLabel("Состояние Страж").selectOption("cursed")
+  await expect(panel).toBeVisible()
+  expect(scene.writes.length).toBe(writesBeforeOpen)
+  await modal
+    .getByRole("region", { name: "Выбор состояния" })
+    .getByRole("button", { name: "Проклят" })
+    .click()
+  await master
+    .locator('iframe[data-obr-modal$="/conditions-window"]')
+    .screenshot({ path: "test-results/conditions-desktop.png" })
+  await master.setViewportSize({ width: 400, height: 980 })
+  expect(
+    await modal.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true)
+  await master
+    .locator('iframe[data-obr-modal$="/conditions-window"]')
+    .screenshot({ path: "test-results/conditions-narrow.png" })
   await panel.getByLabel("Источник состояния Страж").fill("Кольцо")
   await panel.getByRole("button", { name: "Добавить состояние" }).click()
   await expect
@@ -167,7 +139,29 @@ test("a token's condition menu works while the main panel is closed", async ({
       ),
     )
     .toBe(true)
+  await modal
+    .getByRole("region", { name: "Выбор состояния" })
+    .getByRole("button", { name: "Проклят" })
+    .click()
+  await panel.getByRole("button", { name: "+ Ещё один источник" }).click()
+  await panel.getByLabel("Источник состояния Страж").fill("Амулет")
+  await panel.getByRole("button", { name: "Добавить состояние" }).click()
+  await expect
+    .poll(
+      () =>
+        (scene.items[0].metadata[CONDITIONS_KEY] as { effects?: unknown[] })?.effects
+          ?.length,
+    )
+    .toBe(2)
   await panel.getByRole("button", { name: "Снять Проклят · Кольцо у Страж" }).click()
+  await expect
+    .poll(async () =>
+      (await master.evaluate(() => (window as MockWindow).__obrMock.local)).some(
+        item => item.name === "REcombat · condition-cursed",
+      ),
+    )
+    .toBe(true)
+  await panel.getByRole("button", { name: "Снять Проклят · Амулет у Страж" }).click()
   await expect
     .poll(async () =>
       (await master.evaluate(() => (window as MockWindow).__obrMock.local)).some(
@@ -265,6 +259,23 @@ test("background token menus add once across clients and edit a real token modal
   expect((await snapshot(player)).combatants).toHaveLength(1)
   expect(scene.items[0].metadata[PROFILE_KEY]).toEqual(saved)
   expect(scene.writes).toHaveLength(writes)
+  await clickMenu(master, MENU.data)
+  const reopened = await modalFrame(master, "data")
+  await reopened.getByRole("button", { name: "Состояния", exact: true }).click()
+  const conditionModal = await modalFrame(master, "conditions")
+  await expect(
+    conditionModal.getByRole("region", { name: "Состояния Страж" }),
+  ).toBeVisible()
+  await expect
+    .poll(() =>
+      master
+        .frames()
+        .some(
+          frame =>
+            new URL(frame.url(), "http://127.0.0.1:4175").pathname === "/token.html",
+        ),
+    )
+    .toBe(false)
   scene.assertAtomicWrites()
   expect(scene.errors).toEqual([])
 })

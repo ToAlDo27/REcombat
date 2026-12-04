@@ -277,6 +277,18 @@ describe("token modal address", () => {
       expect(new URL(openModal.mock.calls.at(-1)![0].url).searchParams.get("tab")).toBe(
         "data",
       )
+      await openTokenWindow("hero ?/#", "conditions")
+      const conditions = openModal.mock.calls.at(-1)![0]
+      const conditionsUrl = new URL(conditions.url)
+      expect(conditionsUrl.origin + conditionsUrl.pathname).toBe(
+        "https://toaldo27.github.io/REcombat/conditions.html",
+      )
+      expect(conditionsUrl.searchParams.get("token")).toBe("hero ?/#")
+      expect(conditions).toMatchObject({
+        id: "com.toaldo27.recombat/conditions-window",
+        width: 900,
+        height: 900,
+      })
     } finally {
       base.remove()
     }
