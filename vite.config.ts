@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => {
         "token.html",
         "conditions.html",
         "round.html",
+        "lss-callback.html",
       ],
     },
     plugins: [
@@ -69,6 +70,7 @@ export default defineConfig(({ mode }) => {
           token: "token.html",
           conditions: "conditions.html",
           round: "round.html",
+          lssCallback: "lss-callback.html",
           clash: "clash.html",
           clashBackground: "clash-background.html",
         },
