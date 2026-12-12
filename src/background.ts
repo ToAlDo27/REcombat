@@ -6,6 +6,8 @@ import { startTokenContextMenus } from "./contextMenu"
 import { createRoundAnnouncer } from "./roundAnnouncer"
 import { AUDIO_CONTROL, readAudio } from "./audio"
 import { startConditionHover } from "./conditionHover"
+import { startLssCharacterService } from "./lssCharacterService"
+import { startLssInventory } from "./lssInventory"
 
 if (OBR.isAvailable) {
   let stopMenus: (() => void) | undefined
@@ -13,10 +15,14 @@ if (OBR.isAvailable) {
   let audio: ReturnType<typeof startAudioService> | undefined
   let stopAudioControls: (() => void) | undefined
   let stopConditionHover: (() => void) | undefined
+  let stopLss: (() => void) | undefined
+  let stopInventory: (() => void) | undefined
   const announcer = createRoundAnnouncer()
   OBR.onReady(() => {
     if (stopped) return
     stopMenus = startTokenContextMenus(store)
+    stopLss = startLssCharacterService(store)
+    stopInventory = startLssInventory(store)
     void startConditionHover()
       .then(stopHover => {
         if (stopped) stopHover()
@@ -96,6 +102,8 @@ if (OBR.isAvailable) {
     () => {
       stopped = true
       stopMenus?.()
+      stopLss?.()
+      stopInventory?.()
       stopConditionHover?.()
       audio?.destroy()
       stopAudioControls?.()

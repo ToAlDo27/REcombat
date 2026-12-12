@@ -12,6 +12,9 @@ const validId = (id: unknown): id is string =>
 export function normalizeLssLink(value: unknown): LssLink | null {
   let input: unknown = value
   let sync = true
+  let provider: LssLink["provider"]
+  let snapshotVersion: number | undefined
+  let unavailable: LssLink["unavailable"]
   let expectedId: unknown
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const record = value as Record<string, unknown>
@@ -19,6 +22,24 @@ export function normalizeLssLink(value: unknown): LssLink | null {
     expectedId = record.characterId
     sync = record.sync !== false
     if (record.sync !== undefined && typeof record.sync !== "boolean") return null
+    if (record.provider !== undefined && record.provider !== "character-api") return null
+    provider = record.provider as LssLink["provider"]
+    if (
+      record.snapshotVersion !== undefined &&
+      (typeof record.snapshotVersion !== "number" ||
+        !Number.isSafeInteger(record.snapshotVersion) ||
+        record.snapshotVersion < 0)
+    )
+      return null
+    snapshotVersion = record.snapshotVersion as number | undefined
+    if (record.unavailable !== undefined) {
+      if (
+        !Array.isArray(record.unavailable) ||
+        record.unavailable.some(field => !["hp", "tempHp", "ac"].includes(field))
+      )
+        return null
+      unavailable = [...new Set(record.unavailable)] as LssLink["unavailable"]
+    }
   }
   if (typeof input !== "string") return null
   input = input.trim()
@@ -39,7 +60,14 @@ export function normalizeLssLink(value: unknown): LssLink | null {
     }
   }
   if (expectedId !== undefined && expectedId !== characterId) return null
-  return { characterId, url: `${LSS_ORIGIN}/characters/digital/${characterId}/`, sync }
+  return {
+    characterId,
+    url: `${LSS_ORIGIN}/characters/digital/${characterId}/`,
+    sync,
+    ...(provider ? { provider } : {}),
+    ...(snapshotVersion !== undefined ? { snapshotVersion } : {}),
+    ...(unavailable?.length ? { unavailable } : {}),
+  }
 }
 
 export function lssFrameUrl(link: LssLink): string {

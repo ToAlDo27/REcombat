@@ -10,7 +10,7 @@ history.replaceState(null, "", location.pathname)
 
 if (codes.length + states.length + errors.length === 0) {
   status.textContent =
-    "Страница возврата LSS готова. Подключение появится после настройки интеграции в REcombat."
+    "Страница возврата LSS готова. Для подключения откройте Long Story Short в панели REcombat в Owlbear Rodeo."
 } else if (
   !window.opener ||
   states.length !== 1 ||

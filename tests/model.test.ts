@@ -8,6 +8,8 @@ import {
   reduceOperations,
 } from "../src/model"
 import type { Actor, Combatant, Command, Operation } from "../src/types"
+import { newLssParticipant } from "../src/lssParticipants"
+import { tokenProfileFromCombatant } from "../src/tokenData"
 
 const fighter = (id = "a"): Combatant => ({
   id,
@@ -28,6 +30,170 @@ const op = (
 ): Operation => ({ ...command, schema: 1, clock, actorId, idempotencyId })
 
 describe("persistent combat operation reducer", () => {
+  it("merges a registered token without resetting the turn, initiative or temporary shield", () => {
+    const hero = newLssParticipant(
+      { characterId: "65400000000000000000ab01", name: "Лис" },
+      "gm",
+    )
+    const old = {
+      ...fighter("token:t"),
+      tokenId: "t",
+      initiative: 5,
+      temporaryAc: { value: 21, duration: 2, remaining: 2 },
+    }
+    const entries: Operation[] = [
+      op({ kind: "add", combatant: old }, 1),
+      op(
+        {
+          kind: "turn",
+          active: true,
+          round: 1,
+          combatantId: old.id,
+          expectedEventId: null,
+        },
+        2,
+      ),
+      op({ kind: "add", combatant: hero }, 3),
+      op({ kind: "patch", id: hero.id, patch: { initiative: 17 } }, 4),
+      op(
+        {
+          kind: "lssToken",
+          id: hero.id,
+          tokenId: "t",
+          base: tokenProfileFromCombatant(old),
+        },
+        5,
+      ),
+      op({ kind: "add", combatant: hero }, 6, "second-gm"),
+      op(
+        {
+          kind: "lssToken",
+          id: hero.id,
+          tokenId: "other",
+          base: tokenProfileFromCombatant(old),
+        },
+        7,
+        "second-gm",
+      ),
+    ]
+    const state = reduceOperations([...entries].reverse())
+    expect(state.turn).toMatchObject({ active: true, round: 1, combatantId: hero.id })
+    expect(state.combatants).toHaveLength(1)
+    expect(state.combatants[0]).toMatchObject({
+      tokenId: "t",
+      id: hero.id,
+      name: "Лис",
+      ownerId: "alice",
+      initiative: 17,
+      temporaryAc: old.temporaryAc,
+    })
+    expect(state.tokenProfiles.t).toMatchObject({ initiative: 17, lss: hero.lss })
+    expect(state.tokenProfiles.other).toBeUndefined()
+    expect(orderedCombatants({ ...state, items: [] })).toHaveLength(1)
+  })
+
+  it("does not copy another sheet's stats after a detach, late snapshot and reassignment", () => {
+    const a = newLssParticipant(
+      { characterId: "aaaaaaaaaaaaaaaaaaaaaaaa", name: "А" },
+      "gm",
+    )
+    const b = newLssParticipant(
+      { characterId: "bbbbbbbbbbbbbbbbbbbbbbbb", name: "Б" },
+      "gm",
+    )
+    const base = tokenProfileFromCombatant(fighter())
+    const entries: Operation[] = [
+      op({ kind: "add", combatant: { ...a, initiative: 22 } }, 1),
+      op({ kind: "add", combatant: b }, 2),
+      op({ kind: "lssToken", id: a.id, tokenId: "t", base }, 3),
+      op({ kind: "lssToken", id: b.id, tokenId: "t", base }, 4),
+      op(
+        { kind: "lssToken", id: a.id, tokenId: "t", previousTokenId: "t", base: null },
+        5,
+      ),
+      op(
+        {
+          kind: "token",
+          tokenId: "t",
+          base: tokenProfileFromCombatant(a),
+          patch: { hp: 15, lss: { ...a.lss!, snapshotVersion: 101 } },
+        },
+        6,
+      ),
+    ]
+    const detached = reduceOperations(entries)
+    expect(detached.removedTokenIds).toContain("t")
+    expect(detached.tokenProfiles.t).toMatchObject({
+      name: base.name,
+      hp: base.hp,
+      lss: null,
+    })
+    expect(detached.combatants.every(row => !row.tokenId)).toBe(true)
+    const next = reduceOperations([
+      ...entries,
+      op({ kind: "lssToken", id: b.id, tokenId: "t", base }, 7),
+    ])
+    expect(next.tokenProfiles.t).toMatchObject({
+      name: "Б",
+      initiative: null,
+      lss: b.lss,
+    })
+    expect(next.removedTokenIds).not.toContain("t")
+    expect(next.combatants.find(row => row.id === a.id)?.initiative).toBe(22)
+  })
+
+  it("keeps the newest LSS snapshot even when another GM writes an older one later", () => {
+    const characterId = "65400000000000000000ab01"
+    const link = {
+      characterId,
+      url: `https://longstoryshort.app/characters/digital/${characterId}/`,
+      sync: true,
+      provider: "character-api" as const,
+    }
+    const combatant = { ...fighter(), tokenId: "token-a", lss: link }
+    const base = {
+      name: "a",
+      initiative: null,
+      bonus: 0,
+      hp: 20,
+      maxHp: 20,
+      ac: 12,
+      faction: "pc" as const,
+      lss: link,
+    }
+    const current = { ...link, snapshotVersion: 2000 }
+    const old = { ...link, snapshotVersion: 1000 }
+    const values: Operation[] = [
+      op({ kind: "add", combatant }, 1),
+      op(
+        {
+          kind: "token",
+          tokenId: "token-a",
+          base,
+          patch: { hp: 8, maxHp: 20, ac: 18, lss: current },
+        },
+        2,
+        "gm-a",
+      ),
+      op(
+        {
+          kind: "token",
+          tokenId: "token-a",
+          base,
+          patch: { hp: 17, maxHp: 20, ac: 12, lss: old },
+        },
+        3,
+        "gm-b",
+      ),
+    ]
+    const state = reduceOperations(values)
+    expect(state.combatants[0]).toMatchObject({
+      hp: 8,
+      ac: 18,
+      lss: { snapshotVersion: 2000 },
+    })
+    expect(state.tokenProfiles["token-a"]).toMatchObject({ hp: 8, ac: 18 })
+  })
   it("counts temporary AC once per accepted round, restores on Previous, and preserves base AC", () => {
     const effect = { value: 21, duration: 2, remaining: 2 }
     const values: Operation[] = [

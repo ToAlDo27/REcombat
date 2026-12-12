@@ -64,7 +64,7 @@ function fixture() {
     getSnapshot: () => snapshot,
     addTokens: vi.fn<[Item[]], Promise<void>>(async () => undefined),
   }
-  const open = vi.fn<[string, ("data" | "conditions")?], Promise<void>>(
+  const open = vi.fn<[string, ("data" | "conditions" | "lss")?], Promise<void>>(
     async () => undefined,
   )
   const start = () => startTokenContextMenus(store, sdk as never, open)
@@ -90,7 +90,7 @@ describe("token context menus", () => {
   it("shows single-token actions and batch addition only for character/mount images", () => {
     const host = fixture()
     host.start()
-    expect(host.menus.size).toBe(3)
+    expect(host.menus.size).toBe(4)
     for (const menu of host.menus.values()) {
       const filter = menu.icons[0].filter!
       expect(filter.min).toBe(1)
@@ -167,8 +167,19 @@ describe("token context menus", () => {
     const host = fixture()
     host.start()
     await host.click(TOKEN_MENU_IDS.data, [host.snapshot.items[0]])
-    expect(host.menus.has("com.toaldo27.recombat/token-lss")).toBe(false)
     expect(host.open.mock.calls).toEqual([["hero", "data"]])
+    expect(host.store.addTokens).not.toHaveBeenCalled()
+  })
+
+  it("only lets the GM open the LSS picker for a single map token", async () => {
+    const host = fixture()
+    host.start()
+    expect(host.menus.get(TOKEN_MENU_IDS.lss)?.icons[0].filter?.roles).toEqual(["GM"])
+    await host.click(TOKEN_MENU_IDS.lss, [host.snapshot.items[0]])
+    await host.click(TOKEN_MENU_IDS.lss)
+    host.snapshot.actor!.role = "PLAYER"
+    await host.click(TOKEN_MENU_IDS.lss, [host.snapshot.items[0]])
+    expect(host.open.mock.calls).toEqual([["hero", "lss"]])
     expect(host.store.addTokens).not.toHaveBeenCalled()
   })
 
@@ -245,7 +256,7 @@ describe("token context menus", () => {
     const stop = host.start()
     stop()
     release.forEach(resolve => resolve())
-    await vi.waitFor(() => expect(host.sdk.contextMenu.remove).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() => expect(host.sdk.contextMenu.remove).toHaveBeenCalledTimes(4))
   })
 
   it("reports registration errors without leaving unhandled rejections", async () => {

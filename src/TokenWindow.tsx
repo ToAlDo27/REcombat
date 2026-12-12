@@ -7,6 +7,7 @@ import { readTokenProfile } from "./tokenData"
 import { TOKEN_WINDOW_ID } from "./tokenWindowApi"
 import { openConditionWindow } from "./conditionWindowApi"
 import "./conditions.css"
+import { LssBindingWindow } from "./LssBindingWindow"
 
 const query = new URLSearchParams(location.search)
 const tokenId = query.get("token") ?? ""
@@ -57,6 +58,8 @@ export function TokenWindow() {
     profile?.faction === "npc" &&
     snapshot.actor?.role !== "GM" &&
     snapshot.settings.hideNpcStats
+  if (query.get("tab") === "lss")
+    return <LssBindingWindow snapshot={snapshot} tokenId={tokenId} close={close} />
   return (
     <main className="token-window">
       <header className="brand">
@@ -107,13 +110,23 @@ export function TokenWindow() {
                   <span>
                     ХП{" "}
                     <b>
-                      {profile.hp}/{profile.maxHp}
+                      {profile.lss?.provider === "character-api" &&
+                      profile.lss.unavailable?.includes("hp")
+                        ? "—/—"
+                        : `${profile.hp}/${profile.maxHp}`}
                     </b>
                   </span>
                   <span
                     className={profile.temporaryAc ? "temporary-ac-value" : undefined}
                   >
-                    КЗ <b>{profile.temporaryAc?.value ?? profile.ac}</b>
+                    КЗ{" "}
+                    <b>
+                      {profile.temporaryAc?.value ??
+                        (profile.lss?.provider === "character-api" &&
+                        profile.lss.unavailable?.includes("ac")
+                          ? "—"
+                          : profile.ac)}
+                    </b>
                     {profile.temporaryAc &&
                       ` (временно, ${profile.temporaryAc.remaining} р.)`}
                   </span>
@@ -170,7 +183,10 @@ export function TokenWindow() {
                   settings={snapshot.settings}
                   defaultFaction={snapshot.actor?.role === "GM" ? "npc" : "pc"}
                   disabled={!editable || busy}
-                  onSave={patch => store.saveTokenProfile(item.id, patch)}
+                  canLinkLss={snapshot.actor?.role === "GM"}
+                  onSave={(patch, options) =>
+                    store.saveTokenProfile(item.id, patch, options)
+                  }
                   onAdd={initiative => store.addTokens([item], { initiative })}
                   onClose={close}
                 />

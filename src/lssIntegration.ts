@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { canEdit } from "./model"
+import { lssTarget } from "./lssParticipants"
 import { readTokenProfile } from "./tokenData"
 import type { CombatStore } from "./store"
 import { PREFIX, type Actor, type Snapshot } from "./types"
@@ -55,6 +56,8 @@ export async function applyLinkedInitiative(
   initiative: number,
   identity: string,
   elect = false,
+  provider?: "character-api",
+  isApproved: (tokenId: string, characterId: string) => boolean = () => true,
 ): Promise<number> {
   const state = store.getSnapshot()
   if (!state.ready || state.loading || !state.actor) return 0
@@ -69,10 +72,13 @@ export async function applyLinkedInitiative(
     )
       break
     const c = current.combatants.find(candidate => candidate.id === initial.id)
+    const target = c && lssTarget(c, current.items)
     if (
       !c ||
       !c.lss?.sync ||
-      c.lss.characterId !== characterId ||
+      (provider !== undefined && c.lss.provider !== provider) ||
+      (provider !== undefined && (!target || !isApproved(target, characterId))) ||
+      c.lss.characterId.toLowerCase() !== characterId.toLowerCase() ||
       !canEdit(c, current.actor, current.settings) ||
       (elect && !isWriter(current, actor => canEdit(c, actor, current.settings)))
     )
@@ -98,7 +104,13 @@ export async function applyLinkedInitiative(
     if (item.type !== "IMAGE" || !["CHARACTER", "MOUNT"].includes(item.layer)) continue
     if (current.combatants.some(c => c.tokenId === item.id)) continue
     const profile = current.tokenProfiles[item.id] ?? readTokenProfile(item)
-    if (!profile.lss?.sync || profile.lss.characterId !== characterId) continue
+    if (
+      !profile.lss?.sync ||
+      (provider !== undefined && profile.lss.provider !== provider) ||
+      (provider !== undefined && !isApproved(item.id, characterId)) ||
+      profile.lss.characterId.toLowerCase() !== characterId.toLowerCase()
+    )
+      continue
     const eligible = (actor: Actor) =>
       actor.role === "GM" ||
       (item.visible &&

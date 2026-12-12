@@ -19,6 +19,10 @@ export interface LssLink {
   characterId: string
   url: string
   sync: boolean
+  provider?: "character-api"
+  snapshotVersion?: number
+  /** Values the latest LSS snapshot cannot safely represent in REcombat. */
+  unavailable?: ("hp" | "tempHp" | "ac")[]
 }
 export interface TemporaryAc {
   value: number
@@ -120,6 +124,13 @@ export interface CombatState {
 }
 export type Command =
   | { kind: "add"; combatant: Combatant; initiative?: TokenInitiative }
+  | {
+      kind: "lssToken"
+      id: string
+      tokenId: string
+      base: TokenProfile | null
+      previousTokenId?: string
+    }
   | { kind: "token"; tokenId: string; base: TokenProfile; patch: TokenProfilePatch }
   | { kind: "patch"; id: string; patch: Partial<Omit<Combatant, "id" | "tokenId">> }
   | { kind: "damage"; ids: string[]; amount: number }

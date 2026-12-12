@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import type { Item } from "@owlbear-rodeo/sdk"
 import { readTokenProfile, tokenProfileFromCombatant } from "./tokenData"
+import { normalizeLssLink } from "./lss"
 import { TemporaryAcControl } from "./TemporaryAcControl"
+import { useLssRoster } from "./useLssRoster"
 import type {
   Combatant,
   Settings,
@@ -17,8 +19,9 @@ export interface TokenEditorProps {
   settings: Settings
   defaultFaction?: "pc" | "npc"
   disabled?: boolean
+  canLinkLss?: boolean
   inline?: boolean
-  onSave: (patch: TokenProfilePatch) => Promise<void>
+  onSave: (patch: TokenProfilePatch, options?: { lssHpBase?: number }) => Promise<void>
   onAdd: (initiative?: TokenInitiative) => Promise<void>
   onClose: () => void
 }
@@ -30,17 +33,24 @@ export default function TokenEditor({
   settings,
   defaultFaction,
   disabled,
+  canLinkLss = true,
   inline = false,
   onSave,
   onAdd,
   onClose,
 }: TokenEditorProps) {
+  const lssHelpId = useId()
   const initial = combatant
     ? tokenProfileFromCombatant(combatant)
     : profile ?? readTokenProfile(item, defaultFaction)
   const [draft, setDraft] = useState(() => draftFromProfile(initial))
   const dirty = useRef(new Set<keyof typeof draft>())
+  const hpStart = useRef<number | undefined>(undefined)
   const incoming = JSON.stringify(initial)
+  const linkedLss = !!initial.lss?.sync && initial.lss.provider === "character-api"
+  const unavailable = linkedLss ? initial.lss?.unavailable ?? [] : []
+  const roster = useLssRoster(canLinkLss)
+  const selectedCharacter = normalizeLssLink(draft.lss)?.characterId.toLowerCase() ?? ""
   useEffect(() => {
     const latest = draftFromProfile(JSON.parse(incoming) as TokenProfile)
     setDraft(current => {
@@ -56,6 +66,7 @@ export default function TokenEditor({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const change = <K extends keyof typeof draft>(key: K, value: (typeof draft)[K]) => {
+    if (key === "hp" && !dirty.current.has(key)) hpStart.current = initial.hp
     dirty.current.add(key)
     setDraft(current => ({ ...current, [key]: value }))
   }
@@ -74,7 +85,24 @@ export default function TokenEditor({
         patch.initiative = draft.initiative.trim() ? Number(draft.initiative) : null
       if (dirty.current.has("faction")) patch.faction = draft.faction
       if (dirty.current.has("rollMode")) patch.rollMode = draft.rollMode || null
-      await onSave(patch)
+      if (dirty.current.has("lss")) {
+        const address = draft.lss.trim()
+        if (!address) patch.lss = null
+        else {
+          const link = normalizeLssLink({
+            url: address,
+            sync: true,
+            provider: "character-api",
+          })
+          if (!link || !/^[a-f\d]{24}$/iu.test(link.characterId))
+            throw new Error("Укажите ссылку на персонажа LSS или его ID из 24 символов.")
+          patch.lss = link
+        }
+      }
+      await onSave(
+        patch,
+        hpStart.current === undefined ? undefined : { lssHpBase: hpStart.current },
+      )
       if (add && !combatant) await onAdd(initiativeMode)
       onClose()
     } catch (cause) {
@@ -144,9 +172,24 @@ export default function TokenEditor({
               <input
                 required
                 type="number"
+                disabled={
+                  linkedLss &&
+                  (key === "maxHp" ||
+                    key === "ac" ||
+                    (key === "hp" && unavailable.includes("hp")) ||
+                    (key === "tempHp" && unavailable.includes("tempHp")))
+                }
                 min={min}
                 max={max}
-                value={draft[key]}
+                value={
+                  linkedLss &&
+                  (((key === "hp" || key === "maxHp") && unavailable.includes("hp")) ||
+                    (key === "ac" && unavailable.includes("ac")) ||
+                    (key === "tempHp" && unavailable.includes("tempHp")))
+                    ? ""
+                    : draft[key]
+                }
+                placeholder={linkedLss && unavailable.length ? "Недоступно" : undefined}
                 onChange={event => change(key, event.target.value)}
               />
             </label>
@@ -189,6 +232,64 @@ export default function TokenEditor({
             </select>
           </label>
         </div>
+        {canLinkLss && roster.characters && roster.characters.length > 0 && (
+          <label>
+            Выбрать персонажа комнаты LSS
+            <select
+              value={
+                roster.characters.some(
+                  character => character.characterId === selectedCharacter,
+                )
+                  ? selectedCharacter
+                  : ""
+              }
+              onChange={event => change("lss", event.target.value)}
+            >
+              <option value="">Не выбран</option>
+              {roster.characters.map(character => (
+                <option key={character.characterId} value={character.characterId}>
+                  {character.name} · {character.characterId.slice(-6)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {canLinkLss && roster.connected && roster.characters?.length === 0 && (
+          <p className="token-editor-note">
+            В комнате LSS пока нет персонажей. Игрок может подключить лист по коду
+            комнаты.
+          </p>
+        )}
+        <label>
+          Персонаж LSS
+          <input
+            type="text"
+            value={draft.lss}
+            disabled={!canLinkLss}
+            placeholder="Ссылка на лист или ID персонажа"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={lssHelpId}
+            onChange={event => change("lss", event.target.value)}
+          />
+        </label>
+        <p id={lssHelpId} className="token-editor-note">
+          {canLinkLss
+            ? "Связь с листом сохранится на токене. Подключите комнату LSS в настройках боя."
+            : "Привязку листа устанавливает ведущий."}
+        </p>
+        {canLinkLss && initial.lss && initial.lss.provider !== "character-api" && (
+          <button type="button" onClick={() => change("lss", draft.lss)}>
+            Подготовить сохранённую ссылку для Character API
+          </button>
+        )}
+        {linkedLss && (
+          <p className="token-editor-note">
+            Максимум ХП и основное КЗ берутся из листа LSS. Разница с исходным значением
+            текущих ХП отправляется как урон или лечение; урон сначала расходует временные
+            ХП.
+          </p>
+        )}
         <TemporaryAcControl
           name={initial.name}
           effect={initial.temporaryAc}
@@ -235,5 +336,6 @@ function draftFromProfile(profile: TokenProfile) {
     initiative: profile.initiative === null ? "" : String(profile.initiative),
     faction: profile.faction,
     rollMode: (profile.rollMode ?? "") as NonNullable<TokenProfile["rollMode"]> | "",
+    lss: profile.lss?.url ?? "",
   }
 }

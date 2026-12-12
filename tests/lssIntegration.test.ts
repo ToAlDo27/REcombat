@@ -10,6 +10,7 @@ import {
 import { LSS_SHEET_CHANNEL, type DiceRollPayload } from "../src/lssEvents"
 import { TOKEN_DATA_KEY, tokenMetadata } from "../src/tokenData"
 import type { Actor, TokenProfile } from "../src/types"
+import { createCharacterSnapshotApplier } from "../src/lssCharacterSync"
 
 const broadcast = vi.hoisted(() => ({
   handlers: new Map<string, (event: { data: unknown }) => void>(),
@@ -73,6 +74,21 @@ const event = (patch: Partial<DiceRollPayload> = {}) => ({
   payload: { ...roll, ...patch },
 })
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+const apiSnapshot = (
+  version: string,
+  patch: { hp: number; max: number; temp: number; ac: number },
+) => ({
+  characterId,
+  freshness: "current",
+  serverVersion: version,
+  snapshotVersion: version,
+  snapshot: {
+    characterId,
+    name: "Имя в листе отличается",
+    hp: { current: patch.hp, max: patch.max, temp: patch.temp },
+    ac: patch.ac,
+  },
+})
 const disposers: (() => void)[] = []
 
 /** Real stores share a mocked OBR scene; assertions exercise replay and persistence. */
@@ -449,5 +465,168 @@ describe("LSS rolls applied to real scene-backed stores", () => {
     )
     expect(broadcast.send).toHaveBeenCalledTimes(2)
     stop()
+  })
+})
+
+describe("Character API snapshots applied to real scene-backed stores", () => {
+  it("updates supported fields and clears unavailable markers when LSS data recovers", async () => {
+    const scene = new Scene([
+      token("bound", {
+        ...profile(),
+        lss: { ...profile().lss!, provider: "character-api" },
+      }),
+    ])
+    const gm = await scene.store()
+    await gm.addTokens(gm.getSnapshot().items)
+    const apply = createCharacterSnapshotApplier(gm)
+    await apply(
+      apiSnapshot("2026-12-11T12:00:01.000Z", { hp: 18, max: 50, temp: 5, ac: 41 }),
+    )
+    expect(gm.getSnapshot().combatants[0]).toMatchObject({
+      hp: 18,
+      maxHp: 50,
+      tempHp: 5,
+      ac: 17,
+      lss: { unavailable: ["ac"] },
+    })
+    await apply(
+      apiSnapshot("2026-12-11T12:00:02.000Z", { hp: 1, max: 1_000_001, temp: 5, ac: 19 }),
+    )
+    expect(gm.getSnapshot().combatants[0]).toMatchObject({
+      hp: 18,
+      maxHp: 50,
+      ac: 19,
+      lss: { unavailable: ["hp"] },
+    })
+    await apply(
+      apiSnapshot("2026-12-11T12:00:03.000Z", { hp: 16, max: 50, temp: 0, ac: 18 }),
+    )
+    expect(gm.getSnapshot().combatants[0]).toMatchObject({ hp: 16, maxHp: 50, ac: 18 })
+    expect(gm.getSnapshot().combatants[0].lss?.unavailable).toBeUndefined()
+  })
+  it("does not replace an LSS initiative roll with a local roll when adding a token", async () => {
+    const scene = new Scene([
+      token("bound", {
+        ...profile(),
+        lss: { ...profile().lss!, provider: "character-api" },
+      }),
+    ])
+    const gm = await scene.store()
+    await expect(
+      gm.addTokens(gm.getSnapshot().items, { initiative: "roll" }),
+    ).rejects.toThrow("сначала выберите")
+    expect(scene.writes).not.toHaveBeenCalled()
+    await gm.addTokens(gm.getSnapshot().items, { initiative: "manual" })
+    expect(gm.getSnapshot().combatants[0].initiative).toBeNull()
+  })
+
+  it("does not change linked maximum HP or base AC locally", async () => {
+    const scene = new Scene([
+      token("bound", {
+        ...profile(),
+        lss: { ...profile().lss!, provider: "character-api" },
+      }),
+    ])
+    const gm = await scene.store()
+    await gm.addTokens(gm.getSnapshot().items)
+    await expect(
+      gm.dispatch({ kind: "patch", id: "token:bound", patch: { maxHp: 40 } }),
+    ).rejects.toThrow("изменяются в LSS")
+    await expect(
+      gm.dispatch({ kind: "patch", id: "token:bound", patch: { ac: 20 } }),
+    ).rejects.toThrow("изменяются в LSS")
+    expect(gm.getSnapshot().combatants[0]).toMatchObject({ maxHp: 30, ac: 17 })
+  })
+
+  it("does not sync a scene link that has not been approved by the GM", async () => {
+    const scene = new Scene([
+      token("bound", {
+        ...profile(),
+        lss: { ...profile().lss!, provider: "character-api" },
+      }),
+    ])
+    const gm = await scene.store()
+    const apply = createCharacterSnapshotApplier(gm, () => false)
+    expect(
+      await apply(
+        apiSnapshot("2026-12-11T12:00:00.000Z", { hp: 18, max: 50, temp: 5, ac: 18 }),
+      ),
+    ).toBe(0)
+    expect(scene.writes).not.toHaveBeenCalled()
+  })
+  it("updates only the linked token and shares the result with another player", async () => {
+    const scene = new Scene([
+      token("bound", {
+        ...profile(),
+        lss: { ...profile().lss!, provider: "character-api" },
+      }),
+      token("namesake", profile(otherCharacterId)),
+      token("disabled", profile(characterId, false)),
+    ])
+    const [gm, player] = await Promise.all([
+      scene.store(),
+      scene.store("player", "PLAYER"),
+    ])
+    await gm.addTokens([gm.getSnapshot().items[0]])
+    scene.writes.mockClear()
+    const apply = createCharacterSnapshotApplier(gm)
+    const current = apiSnapshot("2026-12-11T12:00:00.000Z", {
+      hp: 18,
+      max: 50,
+      temp: 5,
+      ac: 18,
+    })
+    expect(await apply(current)).toBe(1)
+    for (const client of [gm, player])
+      expect(client.getSnapshot().combatants[0]).toMatchObject({
+        tokenId: "bound",
+        hp: 18,
+        maxHp: 50,
+        tempHp: 5,
+        ac: 18,
+        initiative: null,
+      })
+    expect(scene.writes).toHaveBeenCalledTimes(1)
+    expect(await apply(current)).toBe(0)
+    expect(await apply({ ...current, freshness: "stale" })).toBe(0)
+    expect(scene.writes).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() =>
+      expect(scene.items[0].metadata[TOKEN_DATA_KEY]).toMatchObject({
+        hp: 18,
+        maxHp: 50,
+        tempHp: 5,
+        ac: 18,
+      }),
+    )
+  })
+
+  it("does not let an older snapshot overwrite a newer one or let a player impersonate the GM", async () => {
+    const scene = new Scene([
+      token("bound", {
+        ...profile(),
+        lss: { ...profile().lss!, provider: "character-api" },
+      }),
+    ])
+    const [gm, player] = await Promise.all([
+      scene.store(),
+      scene.store("player", "PLAYER"),
+    ])
+    const apply = createCharacterSnapshotApplier(gm)
+    const newest = apiSnapshot("2026-12-11T12:00:02.000Z", {
+      hp: 12,
+      max: 30,
+      temp: 0,
+      ac: 16,
+    })
+    const older = apiSnapshot("2026-12-11T12:00:01.000Z", {
+      hp: 25,
+      max: 30,
+      temp: 0,
+      ac: 18,
+    })
+    expect(await createCharacterSnapshotApplier(player)(newest)).toBe(0)
+    expect(await Promise.all([apply(newest), apply(older)])).toEqual([1, 0])
+    expect(player.getSnapshot().tokenProfiles.bound).toMatchObject({ hp: 12, ac: 16 })
+    expect(scene.writes).toHaveBeenCalledTimes(1)
   })
 })

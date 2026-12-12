@@ -251,6 +251,32 @@ describe("local token overlays", () => {
     await renderer.destroy()
   })
 
+  it("shows unavailable LSS values instead of stale HP or AC on the map", async () => {
+    const state = fixture()
+    state.combatants[0].lss = {
+      characterId: "65400000000000000000ab01",
+      url: "https://longstoryshort.app/characters/digital/65400000000000000000ab01/",
+      sync: true,
+      provider: "character-api",
+      unavailable: ["hp", "ac"],
+    }
+    const mock = host()
+    const renderer = createOverlayRenderer(mock.sdk as never)
+    renderer.render(state)
+    await vi.waitFor(() =>
+      expect((named(mock.items(), "hp-value") as Text)?.text.plainText).toBe("—/—"),
+    )
+    expect((named(mock.items(), "shield-value") as Text).text.plainText).toBe("—")
+    const corrected = structuredClone(state)
+    corrected.combatants[0].lss!.unavailable = ["tempHp"]
+    renderer.render(corrected)
+    await vi.waitFor(() =>
+      expect((named(mock.items(), "hp-value") as Text)?.text.plainText).toBe("12/20 +?"),
+    )
+    expect((named(mock.items(), "shield-value") as Text).text.plainText).toBe("16")
+    await renderer.destroy()
+  })
+
   it("shows a configured token's HP/AC before combat and hides all its badges after roster removal", async () => {
     const state = fixture()
     state.tokenProfiles.one = tokenProfileFromCombatant(state.combatants[0])

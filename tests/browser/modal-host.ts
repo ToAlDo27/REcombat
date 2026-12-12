@@ -33,7 +33,10 @@ export async function installModalHost(page: Page) {
   })
 }
 
-export async function modalFrame(page: Page, tab: "data" | "conditions"): Promise<Frame> {
+export async function modalFrame(
+  page: Page,
+  tab: "data" | "conditions" | "lss",
+): Promise<Frame> {
   const matches = (frame: Frame) => {
     const url = new URL(frame.url(), "http://127.0.0.1:4175")
     return tab === "conditions"

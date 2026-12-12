@@ -7,7 +7,7 @@ export const TOKEN_WINDOW_ID = `${PREFIX}/token-window`
 /** A dedicated modal keeps token editing available with the tracker closed. */
 export async function openTokenWindow(
   tokenId: string,
-  tab: "data" | "conditions" = "data",
+  tab: "data" | "conditions" | "lss" = "data",
 ): Promise<void> {
   if (tab === "conditions") return openConditionWindow({ tokenId })
   const url = new URL("token.html", document.baseURI)
@@ -16,7 +16,7 @@ export async function openTokenWindow(
   await OBR.modal.open({
     id: TOKEN_WINDOW_ID,
     url: url.href,
-    width: 560,
-    height: 820,
+    width: tab === "lss" ? 460 : 560,
+    height: tab === "lss" ? 526 : 820,
   })
 }

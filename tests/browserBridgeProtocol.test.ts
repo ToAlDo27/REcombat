@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { initiativeFromPageRecord } from "../browser-bridge/src/lssRecord"
 import { lssCharacterId, parseBrowserInitiative } from "../src/browserBridgeProtocol"
 
-const id = "6af99ae6b404ec0e45164c77"
+const id = "65400000000000000000ab01"
 const address = "https://longstoryshort.app/characters/digital/" + id + "/"
 const eventId = "a99e4144-5cf5-4be7-a134-3f450655279f"
 const detail = {

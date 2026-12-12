@@ -11,6 +11,7 @@ import type {
   TokenProfile,
 } from "./types"
 import { normalizeCondition, normalizeConditionPatch } from "./conditions"
+import { isLssParticipant, sheetId } from "./lssParticipants"
 import {
   normalizeTokenPatch,
   normalizeTokenProfile,
@@ -69,7 +70,7 @@ export function orderedCombatants(
 ): Combatant[] {
   const present = state.items && new Set(state.items.map(item => item.id))
   const roster = state.combatants.filter(
-    c => !present || !c.tokenId || present.has(c.tokenId),
+    c => !present || !c.tokenId || present.has(c.tokenId) || isLssParticipant(c),
   )
   return roster.sort((a, b) => {
     // Unrolled participants stay at the end in either initiative direction.
@@ -265,6 +266,25 @@ export function normalizeOperation(value: unknown): Operation | null {
         } as Combatant,
       }
     }
+    case "lssToken": {
+      const profile = value.base === null ? null : normalizeTokenProfile(value.base)
+      if (
+        !text(value.id, 100) ||
+        !/^lss:[a-f\d]{24}$/u.test(value.id) ||
+        !text(value.tokenId, 200) ||
+        (value.base !== null && !profile) ||
+        (value.previousTokenId !== undefined && !text(value.previousTokenId, 200))
+      )
+        return null
+      return {
+        ...base,
+        kind: "lssToken",
+        id: value.id,
+        tokenId: value.tokenId,
+        base: profile,
+        ...(value.previousTokenId ? { previousTokenId: value.previousTokenId } : {}),
+      }
+    }
     case "token": {
       const baseProfile = normalizeTokenProfile(value.base)
       const patch = normalizeTokenPatch(value.patch)
@@ -412,6 +432,7 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
   const roster = new Map<string, Combatant>()
   const removed = new Set<string>()
   const profiles = new Map<string, CombatState["tokenProfiles"][string]>()
+  const beforeBinding = new Map<string, CombatState["tokenProfiles"][string]>()
   const recordCondition = (
     op: Operation,
     profile: TokenProfile,
@@ -493,6 +514,16 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
     switch (op.kind) {
       case "add": {
         // Registration is idempotent, including two users selecting the same token.
+        const sheet = sheetId(op.combatant)
+        if (
+          sheet &&
+          [...roster.values()].some(
+            c =>
+              sheetId(c) === sheet &&
+              (isLssParticipant(c) || isLssParticipant(op.combatant)),
+          )
+        )
+          break
         if (
           !roster.has(op.combatant.id) &&
           !(
@@ -518,9 +549,65 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         }
         break
       }
+      case "lssToken": {
+        const c = roster.get(op.id)
+        if (!c || !isLssParticipant(c) || c.tokenId !== op.previousTokenId) break
+        const existing = [...roster.values()].find(row => row.tokenId === op.tokenId)
+        const target = profiles.get(op.tokenId) ?? op.base
+        if (op.base && target?.lss && sheetId(target) !== sheetId(c)) break
+        if (!op.base && op.tokenId !== c.tokenId) break
+        if (c.tokenId) {
+          const previous = beforeBinding.get(c.tokenId) ?? profiles.get(c.tokenId)
+          if (previous) profiles.set(c.tokenId, { ...previous, lss: null })
+          beforeBinding.delete(c.tokenId)
+          removed.add(c.tokenId)
+          delete c.tokenId
+        }
+        if (!op.base || !target) break
+        beforeBinding.set(op.tokenId, target)
+        if (
+          sheetId(target) === sheetId(c) &&
+          (target.lss?.snapshotVersion ?? -1) > (c.lss?.snapshotVersion ?? -1)
+        ) {
+          c.hp = target.hp
+          c.maxHp = target.maxHp
+          c.tempHp = target.tempHp
+          c.ac = target.ac
+          c.lss = target.lss
+        }
+        // Keep the imported row's identity, initiative and effects, including an active turn.
+        if (existing && existing !== c) {
+          roster.delete(existing.id)
+          if (state.turn.combatantId === existing.id) state.turn.combatantId = c.id
+          c.ownerId = existing.ownerId
+        }
+        if (c.initiative === null && target.initiative !== null) {
+          c.initiative = target.initiative
+          if (existing?.lastRoll) c.lastRoll = existing.lastRoll
+        }
+        if (target.conditions?.length) {
+          const effects = new Map((c.conditions ?? []).map(effect => [effect.id, effect]))
+          for (const effect of target.conditions)
+            if (!effects.has(effect.id)) effects.set(effect.id, effect)
+          c.conditions = [...effects.values()].slice(0, 64)
+        }
+        if (!c.temporaryAc && target.temporaryAc)
+          c.temporaryAc = { ...target.temporaryAc }
+        c.tokenId = op.tokenId
+        removed.delete(op.tokenId)
+        remember(c)
+        break
+      }
       case "patch": {
         const c = roster.get(op.id)
         if (c) {
+          if (
+            op.patch.lss?.provider === "character-api" &&
+            op.patch.lss.snapshotVersion !== undefined &&
+            (sheetId(c) !== sheetId(op.patch) ||
+              (c.lss?.snapshotVersion ?? -1) > op.patch.lss.snapshotVersion)
+          )
+            break
           Object.assign(c, op.patch)
           c.hp = Math.min(c.hp, c.maxHp)
           if (own(op.patch, "initiative") && !own(op.patch, "lastRoll")) delete c.lastRoll
@@ -657,7 +744,33 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         break
       }
       case "token": {
-        const profile = { ...(profiles.get(op.tokenId) ?? op.base), ...op.patch }
+        const previous = profiles.get(op.tokenId) ?? op.base
+        const patch = { ...op.patch }
+        const incoming = patch.lss
+        const existing = previous.lss
+        // A delayed snapshot must not reattach a sheet after a detach or reassignment.
+        if (
+          incoming?.provider === "character-api" &&
+          incoming.snapshotVersion !== undefined &&
+          sheetId(op.base) === sheetId(patch) &&
+          sheetId(previous) !== sheetId(patch)
+        )
+          break
+        if (
+          incoming?.provider === "character-api" &&
+          existing?.provider === "character-api" &&
+          incoming.characterId.toLowerCase() === existing.characterId.toLowerCase() &&
+          incoming.snapshotVersion !== undefined &&
+          existing.snapshotVersion !== undefined &&
+          incoming.snapshotVersion < existing.snapshotVersion
+        ) {
+          delete patch.lss
+          delete patch.hp
+          delete patch.maxHp
+          delete patch.tempHp
+          delete patch.ac
+        }
+        const profile = { ...previous, ...patch }
         profile.hp = Math.min(profile.hp, profile.maxHp)
         profiles.set(op.tokenId, profile)
         for (const c of roster.values()) {

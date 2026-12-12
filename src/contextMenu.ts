@@ -12,6 +12,7 @@ export const TOKEN_MENU_IDS = {
   add: `${PREFIX}/add-token`,
   data: `${PREFIX}/token-data`,
   conditions: `${PREFIX}/token-conditions`,
+  lss: `${PREFIX}/token-lss`,
 } as const
 
 type ContextMenuSdk = Pick<typeof OBR, "contextMenu" | "notification">
@@ -134,6 +135,23 @@ export function startTokenContextMenus(
       onClick: action(async context => {
         const { items } = currentTokens(context)
         await openWindow(items[0].id, "conditions")
+      }),
+    },
+    {
+      id: TOKEN_MENU_IDS.lss,
+      icons: [
+        {
+          icon: new URL("lss-link.svg", document.baseURI).href,
+          label: "Привязать персонажа LSS",
+          filter: { ...tokenFilter(true), roles: ["GM"] },
+        },
+      ],
+      onClick: action(async context => {
+        const { snapshot, items } = currentTokens(context)
+        if (snapshot.actor?.role !== "GM")
+          throw new Error("Привязку может менять только ведущий.")
+        if (items.length !== 1) throw new Error("Выберите один токен.")
+        await openWindow(items[0].id, "lss")
       }),
     },
   ]

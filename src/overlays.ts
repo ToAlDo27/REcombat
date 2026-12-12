@@ -56,9 +56,22 @@ async function build(snapshot: Snapshot, { base, getBounds }: OverlayTools) {
       const conditions = hideStats ? [] : combatant.conditions ?? []
       if (!showHp && !showAc && !active && !conditions.length) return
       const box = await getBounds(token)
+      const unavailable =
+        combatant.lss?.provider === "character-api" ? combatant.lss.unavailable ?? [] : []
       desired.push(
-        ...tokenBadges(box, combatant, showHp, showAc, active, (kind, position) =>
-          base(snapshot, token, kind, position),
+        ...tokenBadges(
+          box,
+          {
+            ...combatant,
+            hp: unavailable.includes("hp") ? null : combatant.hp,
+            maxHp: unavailable.includes("hp") ? null : combatant.maxHp,
+            tempHp: unavailable.includes("tempHp") ? null : combatant.tempHp,
+            ac: unavailable.includes("ac") ? null : combatant.ac,
+          },
+          showHp,
+          showAc,
+          active,
+          (kind, position) => base(snapshot, token, kind, position),
         ),
         ...conditionBadges(box, conditions, (kind, position) =>
           base(snapshot, token, kind, position),

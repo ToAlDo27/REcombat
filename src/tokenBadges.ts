@@ -166,7 +166,14 @@ export function tokenBadges(
         )
       }
       const health =
-        (values.hp ?? "—") + "/" + (values.maxHp ?? "—") + (temp > 0 ? " +" + temp : "")
+        (values.hp ?? "—") +
+        "/" +
+        (values.maxHp ?? "—") +
+        (values.hp !== null && values.tempHp === null
+          ? " +?"
+          : temp > 0
+            ? " +" + temp
+            : "")
       text("hp-value", health, x, y, 96, 16, Math.min(13, 145 / health.length))
     }
     if (showAc) {

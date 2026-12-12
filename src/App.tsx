@@ -14,6 +14,9 @@ import { readTokenProfile } from "./tokenData"
 import pkg from "../package.json"
 import type { Combatant, Settings, Snapshot } from "./types"
 import { SOURCE_URL } from "./types"
+import { LssConnectionPanel } from "./LssConnectionPanel"
+import { LssInventoryPicker } from "./LssInventoryPicker"
+import { isLssParticipant, sheetId } from "./lssParticipants"
 
 const manifestUrl = new URL("manifest.json", document.baseURI).href
 
@@ -79,13 +82,14 @@ function Field({
 }: {
   label: string
   value: string | number | null
-  save: (value: string) => void
+  save: (value: string, startValue: string | number | null) => void
   disabled?: boolean
   text?: boolean
   placeholder?: string
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const cancelled = useRef(false)
+  const startValue = useRef(value)
   return (
     <input
       aria-label={label}
@@ -93,9 +97,12 @@ function Field({
       disabled={disabled}
       placeholder={placeholder}
       inputMode={text ? "text" : "decimal"}
-      onChange={event => setDraft(event.target.value)}
+      onChange={event => {
+        if (draft === null) startValue.current = value
+        setDraft(event.target.value)
+      }}
       onBlur={() => {
-        if (!cancelled.current && draft !== null) save(draft.trim())
+        if (!cancelled.current && draft !== null) save(draft.trim(), startValue.current)
         cancelled.current = false
         setDraft(null)
       }}
@@ -127,6 +134,13 @@ function CombatantCard({
   perform: (task: Promise<unknown>) => void
 }) {
   const editable = canEdit(c, snapshot.actor, snapshot.settings)
+  const lssManaged = !!c.lss?.sync && c.lss.provider === "character-api"
+  const placed = !!c.tokenId && snapshot.items.some(item => item.id === c.tokenId)
+  const unavailable = lssManaged ? c.lss?.unavailable ?? [] : []
+  const hpUnavailable = unavailable.includes("hp")
+  const tempHpUnavailable = unavailable.includes("tempHp")
+  const baseAcUnavailable = unavailable.includes("ac")
+  const acUnavailable = baseAcUnavailable && !c.temporaryAc
   const hidden =
     snapshot.actor?.role !== "GM" && c.faction === "npc" && snapshot.settings.hideNpcStats
   const active = snapshot.turn.active && snapshot.turn.combatantId === c.id
@@ -134,6 +148,7 @@ function CombatantCard({
   const patch = (
     field: "name" | "bonus" | "initiative" | "hp" | "maxHp" | "tempHp" | "ac",
     value: string,
+    startValue?: string | number | null,
   ) => {
     if (field === "name") {
       if (value)
@@ -143,6 +158,23 @@ function CombatantCard({
     if (field === "hp") value = value.replace(/^−/, "-")
     if (field === "hp" && /^[+-]\d+(\.\d+)?$/.test(value)) {
       perform(store.dispatch({ kind: "hp", id: c.id, delta: Number(value) }))
+      return
+    }
+    if (field === "hp" && lssManaged) {
+      const desired = Number(value)
+      const original = Number(startValue)
+      if (
+        !value ||
+        !Number.isSafeInteger(desired) ||
+        desired < 0 ||
+        desired > 1_000_000 ||
+        !Number.isSafeInteger(original)
+      ) {
+        perform(Promise.reject(new Error("Введите целое значение ХП от 0 до 1 000 000.")))
+        return
+      }
+      const delta = desired - original
+      if (delta) perform(store.dispatch({ kind: "hp", id: c.id, delta }))
       return
     }
     const number = field === "initiative" && value === "" ? null : Number(value)
@@ -155,7 +187,9 @@ function CombatantCard({
   }
   return (
     <article
-      className={`combatant ${active ? "active" : ""} ${c.hp === 0 ? "down" : ""}`}
+      className={`combatant ${active ? "active" : ""} ${
+        !hpUnavailable && c.hp === 0 ? "down" : ""
+      }`}
       data-testid={`combatant-${c.id}`}
     >
       <div className="combatant-top">
@@ -166,6 +200,7 @@ function CombatantCard({
               type="checkbox"
               checked={marked}
               aria-label={"Отметить " + c.name + " для урона"}
+              disabled={hpUnavailable}
               onChange={toggleMark}
             />
             <span className="visually-hidden">Цель для урона</span>
@@ -173,10 +208,27 @@ function CombatantCard({
         )}
         <div className="combatant-identity">
           <strong title={c.name}>{c.name}</strong>
-          <span>{c.faction === "pc" ? "Персонаж" : "NPC"}</span>
+          <span>
+            {c.faction === "pc" ? "Персонаж" : "NPC"}
+            {lssManaged && " · LSS"}
+            {lssManaged &&
+              snapshot.actor?.role === "GM" &&
+              snapshot.combatants.some(
+                other => other.id !== c.id && other.name === c.name && sheetId(other),
+              ) &&
+              " · " + sheetId(c)?.slice(-6)}
+          </span>
         </div>
         {active && <span className="turn-label">ХОД</span>}
       </div>
+      {snapshot.actor?.role === "GM" && isLssParticipant(c) && (
+        <LssInventoryPicker
+          gmId={snapshot.actor.id}
+          characterId={sheetId(c)!}
+          name={c.name}
+          placed={placed}
+        />
+      )}
       <div className="stats">
         <div className="initiative-stat">
           <span>Инициатива</span>
@@ -208,16 +260,18 @@ function CombatantCard({
               <div className="hp-inputs">
                 <Field
                   label={`ХП ${c.name}`}
-                  value={c.hp}
-                  save={value => patch("hp", value)}
-                  disabled={!editable}
+                  value={hpUnavailable ? null : c.hp}
+                  placeholder={hpUnavailable ? "—" : undefined}
+                  save={(value, startValue) => patch("hp", value, startValue)}
+                  disabled={!editable || hpUnavailable}
                 />
                 <span>/</span>
                 <Field
                   label={`Максимум ХП ${c.name}`}
-                  value={c.maxHp}
+                  value={hpUnavailable ? null : c.maxHp}
+                  placeholder={hpUnavailable ? "—" : undefined}
                   save={value => patch("maxHp", value)}
-                  disabled={!editable}
+                  disabled={!editable || lssManaged}
                 />
               </div>
             </div>
@@ -227,7 +281,8 @@ function CombatantCard({
               </span>
               <Field
                 label={`КЗ ${c.name}`}
-                value={c.temporaryAc?.value ?? c.ac}
+                value={acUnavailable ? null : c.temporaryAc?.value ?? c.ac}
+                placeholder={acUnavailable ? "—" : undefined}
                 save={value => {
                   if (!c.temporaryAc) return patch("ac", value)
                   if (!value) return
@@ -239,7 +294,7 @@ function CombatantCard({
                     }),
                   )
                 }}
-                disabled={!editable}
+                disabled={!editable || (lssManaged && !c.temporaryAc)}
               />
             </label>
           </>
@@ -247,21 +302,39 @@ function CombatantCard({
       </div>
       {!hidden && (
         <div className="health-display">
-          <div
-            className="hp-bar"
-            role="progressbar"
-            aria-label={`Здоровье ${c.name}`}
-            aria-valuemin={0}
-            aria-valuemax={c.maxHp}
-            aria-valuenow={c.hp}
-          >
-            <i style={{ width: `${Math.min(100, (c.hp / c.maxHp) * 100)}%` }} />
-          </div>
-          {(c.tempHp ?? 0) > 0 && <span>Временные ХП +{c.tempHp}</span>}
+          {!hpUnavailable && (
+            <div
+              className="hp-bar"
+              role="progressbar"
+              aria-label={`Здоровье ${c.name}`}
+              aria-valuemin={0}
+              aria-valuemax={c.maxHp}
+              aria-valuenow={c.hp}
+            >
+              <i style={{ width: `${Math.min(100, (c.hp / c.maxHp) * 100)}%` }} />
+            </div>
+          )}
+          {!tempHpUnavailable && (c.tempHp ?? 0) > 0 && (
+            <span>Временные ХП +{c.tempHp}</span>
+          )}
+          {lssManaged && unavailable.length > 0 && (
+            <span role="status">
+              LSS: недоступны{" "}
+              {unavailable
+                .map(field => ({ hp: "ХП", tempHp: "временные ХП", ac: "КЗ" })[field])
+                .join(", ")}
+              .
+            </span>
+          )}
+          {lssManaged && !hpUnavailable && (
+            <span>
+              Разница с исходным значением отправляется как урон или лечение в LSS.
+            </span>
+          )}
           {c.temporaryAc && (
             <span className="temporary-ac-status">
               Временное КЗ {c.temporaryAc.value} · осталось раундов:{" "}
-              {c.temporaryAc.remaining} · основное КЗ {c.ac}
+              {c.temporaryAc.remaining} · основное КЗ {baseAcUnavailable ? "—" : c.ac}
             </span>
           )}
         </div>
@@ -355,9 +428,10 @@ function CombatantCard({
               Временные ХП
               <Field
                 label={`Временные ХП ${c.name}`}
-                value={c.tempHp ?? 0}
+                value={tempHpUnavailable ? null : c.tempHp ?? 0}
+                placeholder={tempHpUnavailable ? "—" : undefined}
                 save={value => patch("tempHp", value)}
-                disabled={!editable}
+                disabled={!editable || tempHpUnavailable}
               />
             </label>
           )}
@@ -380,14 +454,15 @@ function CombatantCard({
               Основное КЗ
               <Field
                 label={`Основное КЗ ${c.name}`}
-                value={c.ac}
+                value={baseAcUnavailable ? null : c.ac}
+                placeholder={baseAcUnavailable ? "—" : undefined}
                 save={value => patch("ac", value)}
                 disabled={!editable}
               />
             </label>
           )}
           <div className="combatant-detail-actions">
-            {c.tokenId && (
+            {placed && (
               <button
                 type="button"
                 aria-label="Данные токена"
@@ -685,6 +760,7 @@ function Combat() {
             </button>
           </section>
 
+          <LssConnectionPanel snapshot={snapshot} />
           <section className="roster">
             <div className="section-title">
               <h2>
@@ -865,6 +941,7 @@ function Combat() {
               combatant={snapshot.combatants.find(c => c.tokenId === editingItem.id)}
               settings={snapshot.settings}
               defaultFaction={snapshot.actor?.role === "GM" ? "npc" : "pc"}
+              canLinkLss={snapshot.actor?.role === "GM"}
               disabled={
                 snapshot.combatants.some(
                   c =>
@@ -876,7 +953,9 @@ function Combat() {
                   !snapshot.combatants.some(c => c.tokenId === editingItem.id) &&
                   editingItem.createdUserId !== snapshot.actor?.id)
               }
-              onSave={patch => store.saveTokenProfile(editingItem.id, patch)}
+              onSave={(patch, options) =>
+                store.saveTokenProfile(editingItem.id, patch, options)
+              }
               onAdd={initiative => store.addTokens([editingItem], { initiative })}
               onClose={() => setEditingToken(undefined)}
             />

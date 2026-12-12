@@ -5,8 +5,8 @@ import { resolve, join } from "node:path"
 import type { Image, Metadata } from "@owlbear-rodeo/sdk"
 import type { MockWindow } from "../browser/room"
 
-const characterId = "6af99ae6b404ec0e45164c77"
-const namesakeId = "6af99ae6b404ec0e45164c78"
+const characterId = "65400000000000000000ab01"
+const namesakeId = "65400000000000000000ab02"
 const site = "https://toaldo27.github.io/REcombat/"
 const prefix = "com.toaldo27.recombat/op/"
 const profile = (characterId: string, initiative = 14) => ({

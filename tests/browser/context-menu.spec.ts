@@ -11,6 +11,7 @@ const MENU = {
   add: `${PREFIX}/add-token`,
   data: `${PREFIX}/token-data`,
   conditions: `${PREFIX}/token-conditions`,
+  lss: `${PREFIX}/token-lss`,
 }
 const MODAL_ID = `${PREFIX}/token-window`
 const TOKEN_ID = "страж & лучник / 42"

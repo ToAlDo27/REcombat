@@ -102,7 +102,9 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   await expect
     .poll(() => scene.items[0].metadata[PROFILE_KEY])
     .toMatchObject({ temporaryAc: null })
-  await expect(form.getByLabel("Персонаж LSS")).toHaveCount(0)
+  await expect(form.getByLabel("Персонаж LSS")).toHaveValue(
+    "https://longstoryshort.app/characters/digital/wolf-lss/",
+  )
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true)
@@ -144,7 +146,9 @@ test("a prepared token retains its LSS link, stats and initiative through adding
     "Северный волк",
   )
   await expect(form.getByLabel("Текущие ХП", { exact: true })).toHaveValue("23")
-  await expect(form.getByLabel("Персонаж LSS")).toHaveCount(0)
+  await expect(form.getByLabel("Персонаж LSS")).toHaveValue(
+    "https://longstoryshort.app/characters/digital/wolf-lss/",
+  )
   await form
     .getByRole("button", { name: "Сохранить и добавить в бой", exact: true })
     .click()
