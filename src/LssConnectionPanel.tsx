@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react"
 import OBR from "@owlbear-rodeo/sdk"
 import { connectLss } from "./lssConnect"
-import { LSS_CLIENT_DOMAIN } from "./lssCharacterAuth"
+import { LSS_CLIENT_DOMAIN, lssRoomName } from "./lssCharacterAuth"
+import { LSS_ORIGIN } from "./lss"
 import { LssSessionVault, lssSessionKey, type LssSession } from "./lssSession"
 import { readAutomation, saveAutomation, type LssAutomation } from "./lssAutomation"
 import { LssCode, LssPlayerInvite } from "./LssInvite"
@@ -102,6 +103,21 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
       return false
     }
   }
+  const roomLabel = roomId && (
+    <div className="lss-room-label">
+      <span>Имя для LSS</span>
+      <strong>{lssRoomName(roomId)}</strong>
+      {session?.roomCode && /^[a-zA-Z0-9]{6}$/u.test(session.roomCode) && (
+        <a
+          href={`${LSS_ORIGIN}/iframe/room/?code=${encodeURIComponent(session.roomCode)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Настройки комнаты ↗
+        </a>
+      )}
+    </div>
+  )
   const preferences = (
     <fieldset className="lss-automation" disabled={busy || importing}>
       <legend className="visually-hidden">Автоматизация LSS</legend>
@@ -233,6 +249,7 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
       </summary>
       {session ? (
         <div>
+          {roomLabel}
           {connection.message && <p role="status">{connection.message}</p>}
           {session.roomCode && (
             <LssCode
@@ -407,6 +424,7 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
         </div>
       ) : (
         <div>
+          {roomLabel}
           <p>
             В окне LSS подтвердите доступ для {LSS_CLIENT_DOMAIN}. Здесь появится код, по
             которому игроки подключат свои листы.

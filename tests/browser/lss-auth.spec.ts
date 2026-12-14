@@ -27,8 +27,11 @@ test("the GM can start authorization without typing an ID and retry after closin
       body: "<title>Mock LSS authorization</title>",
     }),
   )
-  await page.goto(actionUrl)
+  const externalId = "a18cd2" + "b".repeat(58)
+  await page.goto(actionUrl + "&room=" + externalId)
   await page.locator(".lss-connection summary").click()
+  await expect(page.getByText("Recombat-A18CD2", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: /Настройки комнаты/ })).toHaveCount(0)
   const connect = page.getByRole("button", { name: "Подключить LSS" })
   const states = new Set<string>()
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -40,7 +43,8 @@ test("the GM can start authorization without typing an ID and retry after closin
     expect(url.searchParams.get("client_id")).toBe("recombat")
     expect(url.searchParams.get("redirect_uri")).toBe(redirect)
     expect(url.searchParams.get("scope")).toBe("room:read room:command")
-    expect(url.searchParams.get("ext_room_id")).toBe("mock-room")
+    expect(url.searchParams.get("ext_room_id")).toBe(externalId)
+    expect(url.searchParams.get("room_name")).toBe("Recombat-A18CD2")
     expect(url.searchParams.get("code_challenge_method")).toBe("S256")
     expect(url.searchParams.get("state")).toMatch(/^[a-z\d_-]{43}$/iu)
     expect(url.searchParams.has("code_verifier")).toBe(false)
@@ -117,11 +121,20 @@ test("an embedded tracker completes PKCE through the registered callback and rec
   expect(params.get("client_id")).toBe("recombat")
   expect(params.get("redirect_uri")).toBe(redirect)
   expect(params.has("room_id")).toBe(false)
+  expect(params.get("room_name")).toBe("Recombat-MOCKRO")
+  expect(params.get("ext_room_id")).toBe("mock-room")
   const callback = new URL(redirect)
   callback.searchParams.set("code", "fake-code")
   callback.searchParams.set("state", params.get("state")!)
   await popup.evaluate(url => location.assign(url), callback.href)
   await expect(frame.getByText("ABC123")).toBeVisible()
+  await expect(frame.getByText("Recombat-MOCKRO", { exact: true })).toBeVisible()
+  const settings = frame.getByRole("link", { name: /Настройки комнаты/ })
+  await expect(settings).toHaveAttribute(
+    "href",
+    "https://longstoryshort.app/iframe/room/?code=ABC123",
+  )
+  await expect(settings).toHaveAttribute("rel", "noopener noreferrer")
   expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({
     client_id: "recombat",
@@ -139,6 +152,9 @@ test("an embedded tracker completes PKCE through the registered callback and rec
   await expect(sharing).toBeChecked()
   const retry = await start("Подключить заново")
   expect(authorization!.searchParams.get("room_id")).toBe(roomId)
+  expect(authorization!.searchParams.get("ext_room_id")).toBe("mock-room")
+  expect(authorization!.searchParams.get("room_name")).toBe(params.get("room_name"))
+  expect(authorization!.searchParams.get("room_name")).not.toContain("ABC123")
   const denied = new URL(redirect)
   denied.searchParams.set("state", authorization!.searchParams.get("state")!)
   denied.searchParams.set("error", "access_denied")

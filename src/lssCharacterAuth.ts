@@ -10,6 +10,13 @@ const base64url = (bytes: Uint8Array) =>
     .replace(/\//gu, "_")
     .replace(/=+$/u, "")
 
+/** A display label only. OAuth and saved bindings always use the full Owlbear ID. */
+export function lssRoomName(externalRoomId: string): string {
+  const compact = externalRoomId.replace(/[^a-zA-Z0-9]/gu, "")
+  const suffix = compact || base64url(new TextEncoder().encode(externalRoomId))
+  return `Recombat-${suffix.slice(0, 6).toUpperCase()}`
+}
+
 /** Prepare one Authorization Code + PKCE request; the verifier stays private. */
 export async function createLssAuthorizationRequest(options: {
   externalRoomId: string
@@ -36,7 +43,7 @@ export async function createLssAuthorizationRequest(options: {
   url.searchParams.set("state", state)
   url.searchParams.set("code_challenge", base64url(new Uint8Array(digest)))
   url.searchParams.set("code_challenge_method", "S256")
-  if (roomName) url.searchParams.set("room_name", roomName)
+  url.searchParams.set("room_name", roomName ?? lssRoomName(externalRoomId))
   if (roomId) url.searchParams.set("room_id", roomId)
   return { url: url.href, state, verifier }
 }

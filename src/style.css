@@ -522,11 +522,19 @@ a:hover {
   padding: 3px 0;
   font-size: 11px;
 }
+.lss-room-label,
 .lss-code {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+.lss-room-label strong {
+  user-select: all;
+}
+.lss-room-label a {
+  margin-left: auto;
+  font-size: 11px;
 }
 .lss-automation {
   display: grid;

@@ -180,6 +180,23 @@ describe("LSS Character API snapshots", () => {
 })
 
 describe("LSS OAuth registration", () => {
+  it("uses a stable short display name while keeping room identities distinct", async () => {
+    const saved = "654000000000000000000001"
+    const externalRoomId = "a18cd2" + "0".repeat(58)
+    const other = "a18cd2" + "1".repeat(58)
+    for (const options of [
+      { externalRoomId },
+      { externalRoomId, roomId: saved },
+      { externalRoomId: other },
+    ]) {
+      const { url } = await createLssAuthorizationRequest(options)
+      const params = new URL(url).searchParams
+      expect(params.getAll("room_name")).toEqual(["Recombat-A18CD2"])
+      expect(params.get("ext_room_id")).toBe(options.externalRoomId)
+      expect(params.get("room_id")).toBe(options.roomId ?? null)
+    }
+  })
+
   it("generates PKCE and room-scoped authorization without exposing its verifier", async () => {
     const request = await createLssAuthorizationRequest({
       externalRoomId: "owlbear-room-id",
@@ -191,6 +208,7 @@ describe("LSS OAuth registration", () => {
     expect(url.searchParams.get("redirect_uri")).toBe(LSS_REDIRECT_URI)
     expect(url.searchParams.get("scope")).toBe("room:read room:command")
     expect(url.searchParams.get("ext_room_id")).toBe("owlbear-room-id")
+    expect(url.searchParams.get("room_name")).toBe("Наш стол")
     expect(url.searchParams.get("state")).toBe(request.state)
     expect(url.searchParams.get("code_challenge_method")).toBe("S256")
     expect(url.searchParams.has("code_verifier")).toBe(false)

@@ -1,7 +1,7 @@
 {
   "name": "REcombat",
   "description": "Инициатива, ХП, КЗ и состояния на токенах Owlbear Rodeo. Подключение листов Long Story Short.",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "manifest_version": 1,
   "icon": "/icon.svg",
   "author": "ToAlDo27",
