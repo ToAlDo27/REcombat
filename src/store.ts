@@ -10,6 +10,15 @@ import {
 } from "./model"
 import { rollInitiative } from "./random"
 import { requestLssAction } from "./lssCommandGateway"
+import { normalizeCondition, normalizeConditionPatch } from "./conditions"
+import { publishesCondition } from "./lssConditions"
+import {
+  checkSheetCondition,
+  conditionProfile,
+  syncTurnConditions,
+  waitForEffect,
+  writeSheetCondition,
+} from "./lssConditionActions"
 import { approvedMapLinks, approveLssBinding, isLssBindingApproved } from "./lssBindings"
 import { parseLssRoster, type LssRosterEntry } from "./lssCharacterApi"
 import {
@@ -44,6 +53,9 @@ import {
   type TokenInitiative,
   type TokenProfilePatch,
 } from "./types"
+
+const pausedMessage =
+  "Синхронизация на паузе. Дождитесь листа LSS или попросите ведущего сделать персонажа локальным."
 
 /** Deliberately small surface: tests can run several real stores over one scene. */
 export interface CombatSDK {
@@ -331,6 +343,19 @@ export class CombatStore {
 
   private authorize(command: Command, actor: Actor): void {
     const state = this.snapshot
+    if (command.kind === "lssState") {
+      if (actor.role !== "GM") throw new Error("Привязку может менять только ведущий.")
+      const row = state.combatants.find(c => c.id === command.id)
+      if (
+        !row ||
+        (command.mode === "relink"
+          ? row.localLssId !== command.characterId || !!row.lss
+          : sheetId(row) !== command.characterId ||
+            (command.mode === "local" && !row.lss?.paused))
+      )
+        throw new Error("Состояние листа изменилось. Проверьте карточку персонажа.")
+      return
+    }
     if (command.kind === "lssToken") {
       if (actor.role !== "GM") throw new Error("Привязку может менять только ведущий.")
       const row = state.combatants.find(c => c.id === command.id)
@@ -412,7 +437,7 @@ export class CombatStore {
         item.createdUserId !== actor.id
       )
         throw new Error("Редактировать можно только свои токены.")
-    } else if (command.kind === "damage") {
+    } else if (command.kind === "damage" || command.kind === "removeMany") {
       for (const id of command.ids) {
         const c = state.combatants.find(row => row.id === id)
         if (
@@ -424,7 +449,11 @@ export class CombatStore {
               !state.items.some(item => item.id === c.tokenId && item.visible)) ||
               (c.faction === "npc" && state.settings.hideNpcStats)))
         )
-          throw new Error("Выберите участников с доступными ХП.")
+          throw new Error(
+            command.kind === "removeMany"
+              ? "Состав боя или права изменились. Проверьте выбранных участников."
+              : "Выберите участников с доступными ХП.",
+          )
       }
     } else if (command.kind !== "add") {
       const combatant = state.combatants.find(c => c.id === command.id)
@@ -449,6 +478,7 @@ export class CombatStore {
       )
       const remote = selected.filter(linked) as Combatant[]
       if (!remote.length) return false
+      if (remote.some(row => row.lss?.paused)) throw new Error(pausedMessage)
       if (remote.some(row => row.lss?.unavailable?.includes("hp")))
         throw new Error("ХП персонажа LSS недоступны. Проверьте данные в листе.")
       if (!Number.isSafeInteger(command.amount) || command.amount <= 0)
@@ -479,6 +509,7 @@ export class CombatStore {
     if (command.kind === "hp") {
       const c = this.snapshot.combatants.find(row => row.id === command.id)
       if (!linked(c)) return false
+      if (c?.lss?.paused) throw new Error(pausedMessage)
       if (c?.lss?.unavailable?.includes("hp"))
         throw new Error("ХП персонажа LSS недоступны. Проверьте данные в листе.")
       if (!Number.isSafeInteger(command.delta) || !command.delta)
@@ -510,6 +541,7 @@ export class CombatStore {
       command.kind === "token" ? command.tokenId : c && lssTarget(c, this.snapshot.items)
     if (!tokenId) return false
     const patch = { ...command.patch }
+    if (profile.lss.paused) throw new Error(pausedMessage)
     if (patch.hp !== undefined && profile.lss.unavailable?.includes("hp"))
       throw new Error("ХП персонажа LSS недоступны. Проверьте данные в листе.")
     if (patch.maxHp !== undefined || patch.ac !== undefined)
@@ -591,6 +623,7 @@ export class CombatStore {
         throw new Error(
           "Проверьте значения: имя, ХП, КЗ и инициатива должны быть корректными.",
         )
+      const previous = this.snapshot
       this.pending.set(op.idempotencyId, op)
       this.replay({ error: undefined })
       try {
@@ -611,6 +644,13 @@ export class CombatStore {
         }
         throw error
       }
+      if (
+        op.kind === "turn" &&
+        op.active &&
+        this.snapshot.turn.eventId === op.idempotencyId &&
+        previous.turn.eventId === op.expectedEventId
+      )
+        await syncTurnConditions(this, previous, this.snapshot)
     } catch (error) {
       if (this.sceneEpoch === epoch) this.publish({ error: errorText(error) })
       throw error
@@ -682,8 +722,12 @@ export class CombatStore {
       })
   }
 
-  /** One explicit GM action imports missing sheets. Re-import leaves ongoing turns intact. */
-  importLssCharacters = async (entries: LssRosterEntry[]): Promise<number> => {
+  /** The GM's background only imports new sheets from the authenticated stream.
+   * Restoring a removed row or approving an existing link requires a manual action. */
+  importLssCharacters = async (
+    entries: LssRosterEntry[],
+    automatic?: { active: () => boolean },
+  ): Promise<number> => {
     const actor = this.requireActor()
     if (actor.role !== "GM")
       throw new Error("Импортировать персонажей может только ведущий.")
@@ -692,6 +736,7 @@ export class CombatStore {
     const epoch = this.sceneEpoch
     let added = 0
     for (const entry of characters) {
+      if (automatic && !automatic.active()) break
       if (
         this.sceneEpoch !== epoch ||
         this.snapshot.actor?.id !== actor.id ||
@@ -699,23 +744,88 @@ export class CombatStore {
       )
         throw new Error("Комната или сцена изменилась.")
       const id = entry.characterId
+      if (this.snapshot.combatants.some(row => row.localLssId === id)) continue
       const existing = this.snapshot.combatants.find(c => sheetId(c) === id)
+      if (automatic && (existing || this.snapshot.removedLssIds.includes(id))) continue
       const participant = existing ?? newLssParticipant(entry, actor.id)
       if (!isLssParticipant(participant)) continue
       if (!isLssBindingApproved(this.sdk.room.id, actor.id, participant.id, id))
         await approveLssBinding(this.sdk.room.id, actor.id, participant.id, id)
       if (this.sceneEpoch !== epoch)
         throw new Error("Сцена изменилась. Повторите импорт.")
-      if (existing) continue
+      if (automatic && !automatic.active()) break
+      if (
+        existing ||
+        this.snapshot.combatants.some(
+          row => sheetId(row) === id || row.localLssId === id,
+        ) ||
+        (automatic && this.snapshot.removedLssIds.includes(id))
+      )
+        continue
       // Respect an explicitly configured map token even if it has not entered combat yet.
       const matches = approvedMapLinks(this.snapshot, this.sdk.room.id, actor.id).get(id)
-      await this.dispatch({ kind: "add", combatant: participant })
+      await this.dispatch({
+        kind: "add",
+        combatant: participant,
+        ...(automatic ? { automatic: true as const } : {}),
+      })
       if (this.sceneEpoch !== epoch)
         throw new Error("Сцена изменилась. Повторите импорт.")
-      if (matches?.length === 1) await this.bindLssToken(matches[0], entry)
+      if (
+        matches?.length === 1 &&
+        (!automatic || automatic.active()) &&
+        this.snapshot.combatants.some(row => row.id === participant.id)
+      )
+        await this.bindLssToken(matches[0], entry)
       added++
     }
     return added
+  }
+
+  /** Keep the existing row, map token and active turn. Only an explicit GM action
+   * can restore a local copy to sheet control. */
+  changeLssLink = async (id: string, characterId: string, mode: "local" | "relink") => {
+    const actor = this.requireActor()
+    const command: Command = { kind: "lssState", id, characterId, mode }
+    this.authorize(command, actor)
+    const epoch = this.sceneEpoch
+    const row = this.snapshot.combatants.find(c => c.id === id)!
+    const targets = [
+      row.tokenId,
+      row.id === lssParticipantId(characterId) ? row.id : undefined,
+    ].filter((target): target is string => !!target)
+    const valid = () =>
+      this.sceneEpoch === epoch &&
+      this.snapshot.actor?.id === actor.id &&
+      this.snapshot.actor.role === "GM" &&
+      this.snapshot.combatants.some(c => c.id === id && c.tokenId === row.tokenId)
+    if (mode === "relink") {
+      if (
+        this.snapshot.combatants.some(c => sheetId(c) === characterId) ||
+        approvedMapLinks(this.snapshot, this.sdk.room.id, actor.id)
+          .get(characterId)
+          ?.some(other => other !== row.tokenId)
+      )
+        throw new Error("Лист уже связан с другим участником или токеном.")
+      for (const target of targets) {
+        if (!valid()) throw new Error("Сцена или привязка изменилась.")
+        await approveLssBinding(this.sdk.room.id, actor.id, target, characterId)
+      }
+    }
+    if (!valid()) throw new Error("Сцена или привязка изменилась.")
+    await this.dispatch(command)
+    if (mode === "local") {
+      for (const target of targets) {
+        if (
+          valid() &&
+          this.snapshot.combatants.some(
+            c => c.id === id && c.localLssId === characterId,
+          ) &&
+          isLssBindingApproved(this.sdk.room.id, actor.id, target, characterId)
+        )
+          await approveLssBinding(this.sdk.room.id, actor.id, target, null)
+      }
+    }
   }
 
   bindLssToken = async (tokenId: string, entry: LssRosterEntry): Promise<void> => {
@@ -726,6 +836,10 @@ export class CombatStore {
     if (!item || item.type !== "IMAGE" || !["CHARACTER", "MOUNT"].includes(item.layer))
       throw new Error("Токен недоступен в текущей сцене.")
     const id = entry.characterId.toLowerCase()
+    if (this.snapshot.combatants.some(c => c.localLssId === id))
+      throw new Error(
+        "У персонажа есть локальная карточка. В разделе Long Story Short нажмите «Снова связать».",
+      )
     const base = this.snapshot.tokenProfiles[tokenId] ?? readTokenProfile(item)
     if (base.lss && sheetId(base) !== id)
       throw new Error("Токен уже привязан. Сначала отвяжите прежнего персонажа.")
@@ -797,6 +911,12 @@ export class CombatStore {
         : null
     const previousLink = (this.snapshot.tokenProfiles[tokenId] ?? savedProfile)?.lss
     const managed = previousLink?.sync && previousLink.provider === "character-api"
+    if (
+      managed &&
+      (previousLink.paused || this.snapshot.removedTokenIds.includes(tokenId)) &&
+      (patch.hp !== undefined || patch.tempHp !== undefined)
+    )
+      throw new Error(pausedMessage)
     let healthAction: LssRequestedAction | undefined
     if (
       patch.lss !== undefined &&
@@ -830,13 +950,20 @@ export class CombatStore {
     if (patch.lss !== undefined) {
       const current = this.snapshot.combatants.find(c => c.tokenId === tokenId)
       const id = sheetId(patch)
+      if (id && this.snapshot.combatants.some(c => c.localLssId === id))
+        throw new Error(
+          "В разделе Long Story Short нажмите «Снова связать» для локальной карточки.",
+        )
       const imported =
         id && this.snapshot.combatants.find(c => c.id === lssParticipantId(id))
       if (current && isLssParticipant(current) && !id) {
         await this.unbindLssToken(tokenId)
         delete patch.lss
-      } else if (imported && id) {
-        await this.bindLssToken(tokenId, { characterId: id, name: imported.name })
+      } else if (id && (imported || current?.localLssId)) {
+        await this.bindLssToken(tokenId, {
+          characterId: id,
+          name: imported ? imported.name : current!.name,
+        })
         delete patch.lss
       } else if (current && isLssParticipant(current)) {
         throw new Error("Сначала отвяжите прежнего персонажа LSS.")
@@ -876,7 +1003,8 @@ export class CombatStore {
   private conditionTarget(target: { id: string } | { tokenId: string }): ConditionTarget {
     if ("id" in target) {
       const combatant = this.snapshot.combatants.find(row => row.id === target.id)
-      return combatant?.tokenId
+      return combatant?.tokenId &&
+        lssTarget(combatant, this.snapshot.items) !== combatant.id
         ? this.conditionTarget({ tokenId: combatant.tokenId })
         : target
     }
@@ -893,7 +1021,7 @@ export class CombatStore {
 
   addCondition = async (
     target: { id: string } | { tokenId: string },
-    effect: Omit<ConditionEffect, "id" | "remaining">,
+    effect: Omit<ConditionEffect, "id" | "remaining" | "lssId" | "awaitingRemoval">,
   ): Promise<void> => {
     const resolved = this.conditionTarget(target)
     const current =
@@ -911,22 +1039,66 @@ export class CombatStore {
       throw new Error(
         "На участнике может быть не более 64 активных источников состояний.",
       )
-    await this.dispatch({
-      kind: "conditionAdd",
-      target: resolved,
-      effect: { ...effect, id: this.uuid(), remaining: effect.duration },
+    const next = normalizeCondition({
+      ...effect,
+      lssId: undefined,
+      id: this.uuid(),
+      remaining: effect.duration,
     })
+    if (!next) throw new Error("Проверьте параметры состояния.")
+    const command: Command = { kind: "conditionAdd", target: resolved, effect: next }
+    this.authorize(command, this.requireActor())
+    const profile = conditionProfile(this.snapshot, resolved)
+    const owner = sheetId(profile)
+    if (owner && profile && publishesCondition(profile.lss, next.condition)) {
+      checkSheetCondition(profile, next.condition)
+      const linked = current?.find(
+        e => e.lssId === owner && e.condition === next.condition,
+      )
+      if (linked?.awaitingRemoval)
+        throw new Error("Сначала подтвердите снятие состояния в LSS.")
+      if (!linked || next.condition === "exhaustion") {
+        await writeSheetCondition(this, resolved, owner, next.condition, true, next.level)
+        if (next.duration !== null || next.source || linked) {
+          const remote = await waitForEffect(this, resolved, owner, next.condition)
+          await this.updateCondition(target, remote.id, {
+            duration: next.duration,
+            source: next.source,
+            timing: next.timing,
+          })
+        }
+        return
+      }
+      next.lssId = owner
+    }
+    await this.dispatch(command)
   }
 
   removeCondition = async (
     target: { id: string } | { tokenId: string },
     effectId: string,
   ): Promise<void> => {
-    await this.dispatch({
-      kind: "conditionRemove",
-      target: this.conditionTarget(target),
-      effectId,
-    })
+    const resolved = this.conditionTarget(target)
+    const command: Command = { kind: "conditionRemove", target: resolved, effectId }
+    this.authorize(command, this.requireActor())
+    const profile = conditionProfile(this.snapshot, resolved)
+    const effect = profile?.conditions?.find(e => e.id === effectId)
+    if (profile && effect?.lssId && effect.lssId === sheetId(profile)) {
+      checkSheetCondition(profile, effect.condition)
+      if (
+        !profile.conditions?.some(
+          other =>
+            other.id !== effectId &&
+            other.lssId === effect.lssId &&
+            other.condition === effect.condition &&
+            !other.awaitingRemoval,
+        )
+      ) {
+        await writeSheetCondition(this, resolved, effect.lssId, effect.condition, false)
+        return
+      }
+    }
+    await this.dispatch(command)
   }
 
   updateCondition = async (
@@ -945,7 +1117,33 @@ export class CombatStore {
     if (!existing) throw new Error("Состояние уже снято или его срок истёк.")
     if (patch.level !== undefined && existing.condition !== "exhaustion")
       throw new Error("Уровень можно указать только для истощения.")
-    await this.dispatch({ kind: "conditionUpdate", target: resolved, effectId, patch })
+    const changes = normalizeConditionPatch(patch)
+    if (!changes) throw new Error("Проверьте параметры состояния.")
+    const command: Command = {
+      kind: "conditionUpdate",
+      target: resolved,
+      effectId,
+      patch: changes,
+    }
+    this.authorize(command, this.requireActor())
+    const profile = conditionProfile(this.snapshot, resolved)
+    if (profile && existing.lssId && existing.lssId === sheetId(profile)) {
+      checkSheetCondition(profile, existing.condition)
+      if (existing.awaitingRemoval) throw new Error("Дождитесь снятия состояния в LSS.")
+      if (changes.level !== undefined) {
+        await writeSheetCondition(
+          this,
+          resolved,
+          existing.lssId,
+          existing.condition,
+          true,
+          changes.level,
+        )
+        delete changes.level
+        if (!Object.keys(changes).length) return
+      }
+    }
+    await this.dispatch(command)
   }
 
   addTokens = async (
@@ -1032,6 +1230,7 @@ export class CombatStore {
   roll = async (id: string): Promise<void> => {
     const combatant = this.snapshot.combatants.find(c => c.id === id)
     if (!combatant) throw new Error("Участник уже удалён из боя.")
+    if (combatant.lss?.paused) throw new Error(pausedMessage)
     if (
       lssTarget(combatant) &&
       combatant.lss?.sync &&

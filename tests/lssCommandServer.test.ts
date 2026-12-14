@@ -56,6 +56,153 @@ beforeEach(() => {
 })
 
 describe("LSS command recovery", () => {
+  it("guards condition writes against changed bindings, locks and missing status codes", async () => {
+    const link = {
+      provider: "character-api",
+      sync: true,
+      characterId,
+      statuses: [{ id: "prone", locked: true }],
+    }
+    const f = fixture({
+      ready: true,
+      loading: false,
+      sceneKey: "scene",
+      actor: { id: "gm-user", role: "GM", connectionId: "gm" },
+      party: [],
+      items: [{ id: "one", type: "IMAGE", layer: "CHARACTER", visible: true }],
+      combatants: [],
+      removedTokenIds: [],
+      tokenProfiles: { one: { lss: link } },
+      settings: {},
+    })
+    try {
+      const receive = broadcast.onMessage.mock.calls[0][1]
+      const request = (
+        requestId: string,
+        action: unknown,
+        expectedCharacterId = characterId,
+      ) =>
+        receive({
+          connectionId: "gm",
+          data: {
+            type: "request",
+            target: "gm",
+            requestId,
+            tokenId: "one",
+            expectedCharacterId,
+            action,
+          },
+        })
+      request("locked", { type: "condition.remove", condition: "prone" })
+      request("missing", { type: "exhaustion.set", value: 2 })
+      request(
+        "wrong",
+        { type: "condition.add", condition: "poisoned" },
+        "aaaaaaaaaaaaaaaaaaaaaaaa",
+      )
+      request("bad", { type: "condition.add", condition: "cursed" })
+      await vi.waitFor(() =>
+        expect(
+          broadcast.sendMessage.mock.calls.filter(call => call[1].status === "error"),
+        ).toHaveLength(3),
+      )
+      expect(f.postCommand).not.toHaveBeenCalled()
+      expect(f.journal.read()).toEqual([])
+    } finally {
+      f.server.stop()
+    }
+  })
+
+  it("restores a condition response from the journal without posting again", async () => {
+    const f = fixture()
+    try {
+      await f.journal.add({
+        requestId: "condition-old",
+        characterId,
+        tokenId: "one",
+        kind: "condition",
+        action: "condition.add",
+        condition: "stunned",
+        sentAt: entry.sentAt,
+      })
+      const version = "2026-12-11T12:00:00.000Z"
+      f.getReceipt.mockResolvedValue({
+        requestId: "condition-old",
+        characterId,
+        phase: "saved",
+        serverVersion: version,
+      })
+      f.getCharacter.mockResolvedValue({
+        characterId,
+        freshness: "current",
+        serverVersion: version,
+        snapshotVersion: version,
+        snapshot: { characterId, statuses: [{ kind: "condition", id: "stunned" }] },
+      })
+      await f.server.reconcile()
+      expect(f.postCommand).not.toHaveBeenCalled()
+      expect(f.applySnapshot).toHaveBeenCalledOnce()
+      expect(f.journal.read()).toEqual([])
+    } finally {
+      f.server.stop()
+    }
+  })
+
+  it.each(["removed", "paused", "local"])(
+    "cancels a rate-limited write if the character is %s while waiting",
+    async mode => {
+      const link = { provider: "character-api", sync: true, characterId, paused: false }
+      const snapshot = {
+        ready: true,
+        loading: false,
+        sceneKey: "scene",
+        actor: { id: "gm-user", role: "GM", connectionId: "gm" },
+        party: [],
+        items: [{ id: "one", type: "IMAGE", layer: "CHARACTER", visible: true }],
+        combatants: [],
+        removedTokenIds: [] as string[],
+        tokenProfiles: { one: { lss: link as typeof link | null } },
+        settings: {},
+      }
+      const f = fixture(snapshot)
+      vi.useFakeTimers()
+      try {
+        f.postCommand.mockRejectedValueOnce(new LssApiError(429, 1000))
+        const receive = broadcast.onMessage.mock.calls[0][1]
+        receive({
+          connectionId: "gm",
+          data: {
+            type: "request",
+            target: "gm",
+            requestId: "before-leaving",
+            tokenId: "one",
+            action: { type: "health.damage", amount: 4 },
+          },
+        })
+        await vi.advanceTimersByTimeAsync(0)
+        expect(f.postCommand).toHaveBeenCalledOnce()
+        expect(f.journal.read()).toHaveLength(1)
+        if (mode === "removed") snapshot.removedTokenIds.push("one")
+        if (mode === "local") snapshot.tokenProfiles.one.lss = null
+        if (mode === "paused") link.paused = true
+        await vi.advanceTimersByTimeAsync(1500)
+        expect(f.postCommand).toHaveBeenCalledOnce()
+        expect(f.journal.read()).toEqual([])
+        expect(broadcast.sendMessage).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            status: "error",
+            message: expect.stringContaining("Команда не отправлена"),
+          }),
+          expect.any(Object),
+        )
+      } finally {
+        f.server.stop()
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it("refuses remote damage when the linked sheet reports HP unavailable", () => {
     const f = fixture({
       ready: true,

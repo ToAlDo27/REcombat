@@ -395,7 +395,8 @@ for (const clash of [false, true]) {
         item.metadata[prefix + "clash"] = false
         await state.sendItems()
       } else {
-        await button("Удалить Манекен").click()
+        await panel.getByRole("checkbox", { name: "Выбрать всех" }).check()
+        await button("Убрать из боя").click()
         await button("Убрать").click()
       }
       await expect(hp).toHaveCount(0)

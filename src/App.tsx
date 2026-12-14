@@ -1,4 +1,5 @@
 import { DamageForm } from "./DamageForm"
+import { RosterSelection } from "./RosterSelection"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import OBR from "@owlbear-rodeo/sdk"
 import { store } from "./store"
@@ -6,6 +7,7 @@ import { canControl, canEdit, orderedCombatants } from "./model"
 import { AudioControls } from "./AudioControls"
 import { TemporaryAcControl } from "./TemporaryAcControl"
 import { openConditionWindow } from "./conditionWindowApi"
+import { openSheetWindow } from "./tokenWindowApi"
 import { ConditionBadge } from "./ConditionBadge"
 import "./conditions.css"
 import { CONDITIONS } from "./conditions"
@@ -15,6 +17,7 @@ import pkg from "../package.json"
 import type { Combatant, Settings, Snapshot } from "./types"
 import { SOURCE_URL } from "./types"
 import { LssConnectionPanel } from "./LssConnectionPanel"
+import { LssPauseNotice } from "./LssPauseNotice"
 import { LssInventoryPicker } from "./LssInventoryPicker"
 import { isLssParticipant, sheetId } from "./lssParticipants"
 
@@ -125,8 +128,14 @@ function CombatantCard({
   editToken,
   marked,
   toggleMark,
+  rolling,
+  roll,
+  sameName,
 }: {
   c: Combatant
+  rolling: boolean
+  roll: () => void
+  sameName: boolean
   marked: boolean
   toggleMark: () => void
   editToken: (id: string) => void
@@ -135,6 +144,7 @@ function CombatantCard({
 }) {
   const editable = canEdit(c, snapshot.actor, snapshot.settings)
   const lssManaged = !!c.lss?.sync && c.lss.provider === "character-api"
+  const paused = !!c.lss?.paused
   const placed = !!c.tokenId && snapshot.items.some(item => item.id === c.tokenId)
   const unavailable = lssManaged ? c.lss?.unavailable ?? [] : []
   const hpUnavailable = unavailable.includes("hp")
@@ -144,7 +154,6 @@ function CombatantCard({
   const hidden =
     snapshot.actor?.role !== "GM" && c.faction === "npc" && snapshot.settings.hideNpcStats
   const active = snapshot.turn.active && snapshot.turn.combatantId === c.id
-  const [confirmRemove, setConfirmRemove] = useState(false)
   const patch = (
     field: "name" | "bonus" | "initiative" | "hp" | "maxHp" | "tempHp" | "ac",
     value: string,
@@ -199,29 +208,44 @@ function CombatantCard({
               className="damage-target"
               type="checkbox"
               checked={marked}
-              aria-label={"Отметить " + c.name + " для урона"}
-              disabled={hpUnavailable}
+              aria-label={"Выбрать " + c.name}
               onChange={toggleMark}
             />
-            <span className="visually-hidden">Цель для урона</span>
           </label>
         )}
         <div className="combatant-identity">
           <strong title={c.name}>{c.name}</strong>
           <span>
             {c.faction === "pc" ? "Персонаж" : "NPC"}
-            {lssManaged && " · LSS"}
-            {lssManaged &&
-              snapshot.actor?.role === "GM" &&
-              snapshot.combatants.some(
-                other => other.id !== c.id && other.name === c.name && sheetId(other),
-              ) &&
-              " · " + sheetId(c)?.slice(-6)}
+            {lssManaged && !hidden && (
+              <>
+                {" "}
+                ·{" "}
+                <button
+                  type="button"
+                  className="open-character-sheet"
+                  aria-label={`Открыть лист LSS · ${c.name}`}
+                  onClick={() => perform(openSheetWindow({ combatantId: c.id }))}
+                >
+                  Лист LSS ↗
+                </button>
+              </>
+            )}
+            {c.localLssId && " · Локальный"}
+            {lssManaged && !hidden && sameName && " · " + sheetId(c)?.slice(-6)}
           </span>
         </div>
         {active && <span className="turn-label">ХОД</span>}
       </div>
-      {snapshot.actor?.role === "GM" && isLssParticipant(c) && (
+      <LssPauseNotice
+        row={c}
+        onLocal={
+          snapshot.actor?.role === "GM"
+            ? id => perform(store.changeLssLink(c.id, id, "local"))
+            : undefined
+        }
+      />
+      {snapshot.actor?.role === "GM" && isLssParticipant(c) && !paused && (
         <LssInventoryPicker
           gmId={snapshot.actor.id}
           characterId={sheetId(c)!}
@@ -238,16 +262,21 @@ function CombatantCard({
               value={c.initiative}
               placeholder="—"
               save={value => patch("initiative", value)}
-              disabled={!editable}
+              disabled={!editable || rolling}
             />
             <button
               type="button"
-              title="Бросить инициативу"
+              title={
+                lssManaged
+                  ? "Бросить инициативу в открытом листе LSS"
+                  : "Бросить инициативу"
+              }
               aria-label={`Бросить инициативу ${c.name}`}
-              disabled={!editable}
-              onClick={() => perform(store.roll(c.id))}
+              aria-busy={rolling}
+              disabled={!editable || paused || rolling}
+              onClick={roll}
             >
-              Бросить
+              {rolling ? "…" : "Бросить"}
             </button>
           </div>
         </div>
@@ -256,14 +285,14 @@ function CombatantCard({
         ) : (
           <>
             <div className="hp-stat">
-              <span>ХП · текущие / максимум</span>
+              <span title="Текущие и максимальные ХП">ХП · тек. / макс.</span>
               <div className="hp-inputs">
                 <Field
                   label={`ХП ${c.name}`}
                   value={hpUnavailable ? null : c.hp}
                   placeholder={hpUnavailable ? "—" : undefined}
                   save={(value, startValue) => patch("hp", value, startValue)}
-                  disabled={!editable || hpUnavailable}
+                  disabled={!editable || hpUnavailable || paused}
                 />
                 <span>/</span>
                 <Field
@@ -326,7 +355,7 @@ function CombatantCard({
               .
             </span>
           )}
-          {lssManaged && !hpUnavailable && (
+          {lssManaged && !hpUnavailable && !paused && (
             <span>
               Разница с исходным значением отправляется как урон или лечение в LSS.
             </span>
@@ -339,7 +368,15 @@ function CombatantCard({
           )}
         </div>
       )}
-      {c.lastRoll && (
+      {rolling && lssManaged && (
+        <small className="roll-result" role="status">
+          Ждём бросок из LSS…
+        </small>
+      )}
+      {!rolling && lssManaged && c.initiativeSource === "lss" && (
+        <small className="roll-result">Инициатива из LSS · {c.initiative}</small>
+      )}
+      {!rolling && c.lastRoll && (
         <small className="roll-result">
           d{c.lastRoll.sides} · {c.lastRoll.natural} {c.bonus >= 0 ? "+" : "−"}{" "}
           {Math.abs(c.bonus)}
@@ -414,15 +451,18 @@ function CombatantCard({
               <option value="npc">NPC</option>
             </select>
           </label>
-          <label>
-            Бонус инициативы
-            <Field
-              label={`Бонус ${c.name}`}
-              value={c.bonus}
-              save={value => patch("bonus", value)}
-              disabled={!editable}
-            />
-          </label>
+          {(!lssManaged || !hidden) && (
+            <label>
+              Бонус инициативы{lssManaged && " · LSS"}
+              <Field
+                label={`Бонус ${c.name}`}
+                value={lssManaged ? c.lss?.initiativeBonus ?? null : c.bonus}
+                placeholder={lssManaged ? "Из листа" : undefined}
+                save={value => patch("bonus", value)}
+                disabled={!editable || lssManaged}
+              />
+            </label>
+          )}
           {!hidden && (
             <label>
               Временные ХП
@@ -431,7 +471,7 @@ function CombatantCard({
                 value={tempHpUnavailable ? null : c.tempHp ?? 0}
                 placeholder={tempHpUnavailable ? "—" : undefined}
                 save={value => patch("tempHp", value)}
-                disabled={!editable || tempHpUnavailable}
+                disabled={!editable || tempHpUnavailable || paused}
               />
             </label>
           )}
@@ -461,8 +501,8 @@ function CombatantCard({
               />
             </label>
           )}
-          <div className="combatant-detail-actions">
-            {placed && (
+          {placed && (
+            <div className="combatant-detail-actions">
               <button
                 type="button"
                 aria-label="Данные токена"
@@ -470,25 +510,6 @@ function CombatantCard({
               >
                 Карточка токена
               </button>
-            )}
-            <button
-              type="button"
-              disabled={!editable}
-              aria-label={`Удалить ${c.name}`}
-              onClick={() => setConfirmRemove(!confirmRemove)}
-            >
-              Убрать из боя
-            </button>
-          </div>
-          {confirmRemove && (
-            <div className="confirm">
-              <span>Убрать из боя?</span>
-              <button
-                onClick={() => perform(store.dispatch({ kind: "remove", id: c.id }))}
-              >
-                Убрать
-              </button>
-              <button onClick={() => setConfirmRemove(false)}>Отмена</button>
             </div>
           )}
         </div>
@@ -610,6 +631,7 @@ function Combat() {
   const [picker, setPicker] = useState(false)
   const [error, setError] = useState("")
   const [marks, setMarks] = useState<string[]>([])
+  const [rolling, setRolling] = useState<string[]>([])
   useEffect(() => setMarks([]), [snapshot.sceneKey])
   const [editingToken, setEditingToken] = useState<string>()
   useEffect(() => store.start(), [])
@@ -637,18 +659,60 @@ function Combat() {
   const roster = orderedCombatants(snapshot).filter(
     c => !c.tokenId || !invisibleIds.has(c.tokenId),
   )
-  const marked = roster
-    .filter(
-      c =>
-        marks.includes(c.id) &&
-        canEdit(c, snapshot.actor, snapshot.settings) &&
-        !(
-          snapshot.actor?.role !== "GM" &&
-          c.faction === "npc" &&
-          snapshot.settings.hideNpcStats
-        ),
+  const selectable = roster.filter(
+    c =>
+      canEdit(c, snapshot.actor, snapshot.settings) &&
+      !(
+        snapshot.actor?.role !== "GM" &&
+        c.faction === "npc" &&
+        snapshot.settings.hideNpcStats
+      ),
+  )
+  const selected = selectable.filter(c => marks.includes(c.id))
+  const sheetNames = new Map<string, number>()
+  for (const c of roster) {
+    if (
+      sheetId(c) &&
+      !(
+        snapshot.actor?.role !== "GM" &&
+        c.faction === "npc" &&
+        snapshot.settings.hideNpcStats
+      )
     )
-    .map(c => c.id)
+      sheetNames.set(c.name, (sheetNames.get(c.name) ?? 0) + 1)
+  }
+  const rollable = roster.filter(
+    c => !c.lss?.paused && canEdit(c, snapshot.actor, snapshot.settings),
+  )
+  const rollInitiative = async (rows: Combatant[]) => {
+    const targets = rows.filter(c => !rolling.includes(c.id))
+    if (!targets.length) return
+    setRolling(old => [...old, ...targets.map(c => c.id)])
+    const results = await Promise.allSettled(
+      targets.map(async c => {
+        try {
+          await store.roll(c.id)
+        } finally {
+          setRolling(old => old.filter(id => id !== c.id))
+        }
+      }),
+    )
+    const failures = results.flatMap((result, index) =>
+      result.status === "rejected" ? [{ row: targets[index], cause: result.reason }] : [],
+    )
+    if (failures.length) {
+      const { row, cause } = failures[0]
+      const reason =
+        cause instanceof Error ? cause.message : "Не удалось бросить инициативу."
+      const more = failures.length > 1 ? ` и ещё ${failures.length - 1}` : ""
+      throw new Error(`${row.name}${more} — ${reason}`)
+    }
+  }
+  const marked = selected.map(c => c.id)
+  useEffect(() => {
+    // Drop stale marks when a participant leaves or permissions change.
+    if (marks.length !== marked.length) setMarks(marked)
+  }, [marked, marks.length])
   const editingItem = tokens.find(item => item.id === editingToken)
   const current = roster.find(c => c.id === snapshot.turn.combatantId)
   const control = canControl(snapshot.actor, snapshot.settings)
@@ -768,22 +832,22 @@ function Combat() {
               </h2>
               <button
                 className="quiet"
-                disabled={
-                  !roster.some(c => canEdit(c, snapshot.actor, snapshot.settings))
-                }
-                onClick={() =>
-                  perform(
-                    Promise.all(
-                      roster
-                        .filter(c => canEdit(c, snapshot.actor, snapshot.settings))
-                        .map(c => store.roll(c.id)),
-                    ),
-                  )
-                }
+                disabled={!rollable.length || rolling.length > 0}
+                onClick={() => perform(rollInitiative(rollable))}
               >
                 Бросить инициативу всем
               </button>
             </div>
+            {selectable.length > 0 && (
+              <RosterSelection
+                total={selectable.length}
+                ids={marked}
+                selectAll={checked => setMarks(checked ? selectable.map(c => c.id) : [])}
+                remove={() =>
+                  perform(store.dispatch({ kind: "removeMany", ids: marked }))
+                }
+              />
+            )}
             {roster.length ? (
               <div className="roster-list">
                 {roster.map(c => (
@@ -792,6 +856,9 @@ function Combat() {
                     c={c}
                     snapshot={snapshot}
                     perform={perform}
+                    rolling={rolling.includes(c.id)}
+                    sameName={(sheetNames.get(c.name) ?? 0) > 1}
+                    roll={() => perform(rollInitiative([c]))}
                     marked={marked.includes(c.id)}
                     toggleMark={() =>
                       setMarks(old =>
@@ -814,6 +881,9 @@ function Combat() {
           {roster.length > 0 && (
             <DamageForm
               markedCount={marked.length}
+              blocked={selected.some(
+                c => c.lss?.paused || c.lss?.unavailable?.includes("hp"),
+              )}
               onApply={async (amount, fromMap) => {
                 const ids = fromMap
                   ? ((await OBR.player.getSelection()) ?? []).map(tokenId => {
@@ -939,6 +1009,7 @@ function Combat() {
                 )
               }
               combatant={snapshot.combatants.find(c => c.tokenId === editingItem.id)}
+              removed={snapshot.removedTokenIds.includes(editingItem.id)}
               settings={snapshot.settings}
               defaultFaction={snapshot.actor?.role === "GM" ? "npc" : "pc"}
               canLinkLss={snapshot.actor?.role === "GM"}

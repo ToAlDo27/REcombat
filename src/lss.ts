@@ -1,5 +1,7 @@
 import type { LssLink } from "./types"
 
+import { readSheetStatuses, validLevel } from "./lssConditions"
+
 export const LSS_ORIGIN = "https://longstoryshort.app"
 export const LSS_DND_MANIFEST = "https://bridge.longstoryshort.app/dnd/obr/manifest.json"
 export const LSS_VORTEX_MANIFEST =
@@ -13,6 +15,10 @@ export function normalizeLssLink(value: unknown): LssLink | null {
   let input: unknown = value
   let sync = true
   let provider: LssLink["provider"]
+  let paused = false
+  let initiativeBonus: number | undefined
+  let statuses: LssLink["statuses"]
+  let exhaustion: number | undefined
   let snapshotVersion: number | undefined
   let unavailable: LssLink["unavailable"]
   let expectedId: unknown
@@ -24,6 +30,18 @@ export function normalizeLssLink(value: unknown): LssLink | null {
     if (record.sync !== undefined && typeof record.sync !== "boolean") return null
     if (record.provider !== undefined && record.provider !== "character-api") return null
     provider = record.provider as LssLink["provider"]
+    if (provider === "character-api" && sync) {
+      statuses = readSheetStatuses(record.statuses, true)
+      if (validLevel(record.exhaustion)) exhaustion = record.exhaustion
+    }
+    paused = provider === "character-api" && sync && record.paused === true
+    if (
+      provider === "character-api" &&
+      typeof record.initiativeBonus === "number" &&
+      Number.isSafeInteger(record.initiativeBonus) &&
+      Math.abs(record.initiativeBonus) <= 10000
+    )
+      initiativeBonus = record.initiativeBonus
     if (
       record.snapshotVersion !== undefined &&
       (typeof record.snapshotVersion !== "number" ||
@@ -65,6 +83,10 @@ export function normalizeLssLink(value: unknown): LssLink | null {
     url: `${LSS_ORIGIN}/characters/digital/${characterId}/`,
     sync,
     ...(provider ? { provider } : {}),
+    ...(statuses ? { statuses } : {}),
+    ...(exhaustion !== undefined ? { exhaustion } : {}),
+    ...(paused ? { paused: true } : {}),
+    ...(initiativeBonus !== undefined ? { initiativeBonus } : {}),
     ...(snapshotVersion !== undefined ? { snapshotVersion } : {}),
     ...(unavailable?.length ? { unavailable } : {}),
   }

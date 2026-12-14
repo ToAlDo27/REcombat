@@ -135,6 +135,11 @@ export function normalizeCondition(value: unknown): ConditionEffect | null {
   if (value.condition !== "exhaustion" && value.level !== undefined) return null
   return {
     id: value.id,
+    ...(typeof value.lssId === "string" &&
+    /^[a-f\d]{24}$/iu.test(value.lssId) &&
+    value.condition !== "cursed"
+      ? { lssId: value.lssId.toLowerCase() }
+      : {}),
     condition: value.condition as ConditionId,
     source: value.source.trim(),
     duration: value.duration as number | null,

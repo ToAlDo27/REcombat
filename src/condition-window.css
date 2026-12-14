@@ -204,6 +204,14 @@
 }
 .condition-rule-note {
   margin: 12px 0 16px;
+  font-size: 11px;
+}
+.condition-modal-form fieldset:disabled,
+.condition-active li button:disabled {
+  opacity: 0.6;
+}
+.condition-active li button:disabled {
+  cursor: not-allowed;
 }
 .condition-modal-form fieldset {
   display: grid;

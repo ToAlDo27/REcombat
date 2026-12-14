@@ -98,6 +98,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
     const connect = AudioNode.prototype.connect
     AudioNode.prototype.connect = function (destination, output, input) {
       if (destination instanceof AudioDestinationNode) {
+        probe.audioContext = this.context
         const analyser = this.context.createAnalyser()
         analyser.fftSize = 256
         connect.call(this, analyser)
@@ -175,15 +176,31 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   })
   await page.goto(hostOrigin + "/host")
   const action = page.frameLocator('[name="action"]')
+  // Start the initial autoplay attempt before the first user gesture. Otherwise
+  // slow frame loading can let the Add click unlock audio before this check.
+  await expect
+    .poll(() =>
+      page
+        .frames()
+        .find(frame => frame.name() === "recombat-audio")
+        ?.evaluate(() => !!window.__audioProbe.audioContext),
+    )
+    .toBe(true)
+  const audioFrame = page.frames().find(frame => frame.name() === "recombat-audio")
+  assert.ok(audioFrame)
   await action.getByLabel("Имя участника", { exact: true }).fill("Тест")
   await action.getByRole("button", { name: "Добавить", exact: true }).click()
   await action.getByRole("button", { name: /Параметры звука/ }).click()
   const enable = action.getByRole("button", { name: "Включить звук" })
-  await expect(enable).toBeEnabled()
-  await enable.click()
+  const audioState = () =>
+    audioFrame.evaluate(() => window.__audioProbe.audioContext.state)
+  if ((await audioState()) === "suspended") {
+    await expect(enable).toBeEnabled()
+    await enable.click()
+  }
+  await expect.poll(audioState).toBe("running")
+  await expect(enable).toHaveCount(0)
   await expect(action.getByRole("button", { name: "Выключить звук" })).toBeVisible()
-  const audioFrame = page.frames().find(frame => frame.name() === "recombat-audio")
-  assert.ok(audioFrame)
   assert.equal(audioFrame.parentFrame()?.name(), "background")
   assert.equal(
     page.frames().filter(frame => frame.url().includes("audio.html")).length,

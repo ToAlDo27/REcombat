@@ -54,6 +54,7 @@ describe("LSS Character API snapshots", () => {
       status: "current",
       characterId,
       version: Date.parse(version),
+      initiativeBonus: 3,
       patch: { hp: 18, maxHp: 50, tempHp: 5, ac: 17 },
     })
   })

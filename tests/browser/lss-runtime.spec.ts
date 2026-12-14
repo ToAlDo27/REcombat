@@ -180,7 +180,13 @@ test("the GM's mocked LSS stream and commands synchronize HP and initiative for 
   for (const page of [gm, player]) {
     await expect(page.getByLabel("ХП Гоблин", { exact: true })).toHaveValue("")
     await expect(page.getByLabel("КЗ Гоблин", { exact: true })).toHaveValue("19")
-    await expect(page.getByLabel("Отметить Гоблин для урона")).toBeDisabled()
+    const select = page.getByRole("checkbox", { name: "Выбрать Гоблин" })
+    await select.check()
+    await page.getByLabel("Урон", {exact:true}).fill("2")
+    await expect(page.getByRole("button",{name:/По отметкам/})).toBeDisabled()
+    await expect(page.getByRole("button",{name:"Убрать из боя",exact:true})).toBeEnabled()
+    await page.getByLabel("Урон", {exact:true}).fill("")
+    await select.uncheck()
     await expect
       .poll(() =>
         page.evaluate(() => {

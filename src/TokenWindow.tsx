@@ -4,10 +4,13 @@ import { store } from "./store"
 import { canEdit } from "./model"
 import TokenEditor from "./TokenEditor"
 import { readTokenProfile } from "./tokenData"
-import { TOKEN_WINDOW_ID } from "./tokenWindowApi"
+import { openSheetWindow, TOKEN_WINDOW_ID } from "./tokenWindowApi"
+import { LssSheetWindow } from "./LssSheetWindow"
+import { sheetId } from "./lssParticipants"
 import { openConditionWindow } from "./conditionWindowApi"
 import "./conditions.css"
 import { LssBindingWindow } from "./LssBindingWindow"
+import { LssPauseNotice } from "./LssPauseNotice"
 
 const query = new URLSearchParams(location.search)
 const tokenId = query.get("token") ?? ""
@@ -58,6 +61,14 @@ export function TokenWindow() {
     profile?.faction === "npc" &&
     snapshot.actor?.role !== "GM" &&
     snapshot.settings.hideNpcStats
+  if (query.get("tab") === "sheet")
+    return (
+      <LssSheetWindow
+        snapshot={snapshot}
+        tokenId={tokenId}
+        combatantId={query.get("combatant") ?? ""}
+      />
+    )
   if (query.get("tab") === "lss")
     return <LssBindingWindow snapshot={snapshot} tokenId={tokenId} close={close} />
   return (
@@ -104,6 +115,15 @@ export function TokenWindow() {
                 >
                   Состояния
                 </button>
+                {sheetId(profile) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void perform(() => openSheetWindow({ tokenId }))}
+                  >
+                    Лист LSS ↗
+                  </button>
+                )}
               </nav>
               <>
                 <div className="token-summary" aria-label="Состояние токена">
@@ -134,11 +154,24 @@ export function TokenWindow() {
                     Инициатива <b>{profile.initiative ?? "—"}</b>
                   </span>
                 </div>
+                {combatant && (
+                  <LssPauseNotice
+                    row={combatant}
+                    onLocal={
+                      snapshot.actor?.role === "GM"
+                        ? id =>
+                            void perform(() =>
+                              store.changeLssLink(combatant.id, id, "local"),
+                            )
+                        : undefined
+                    }
+                  />
+                )}
                 <div className="token-battle-actions">
                   {combatant ? (
                     <>
                       <button
-                        disabled={!editable || busy}
+                        disabled={!editable || busy || combatant.lss?.paused}
                         onClick={() => void perform(() => store.roll(combatant.id))}
                       >
                         ⚄ Бросить инициативу
@@ -159,7 +192,11 @@ export function TokenWindow() {
                 </div>
                 {remove && combatant && (
                   <div className="confirm">
-                    <span>Убрать из боя, сохранив карточку?</span>
+                    <span>
+                      {combatant.lss?.provider === "character-api"
+                        ? "Убрать только из боя? Токен на карте и лист LSS сохранятся."
+                        : "Убрать из боя, сохранив карточку?"}
+                    </span>
                     <button
                       disabled={busy}
                       onClick={() =>
@@ -180,6 +217,7 @@ export function TokenWindow() {
                   item={item}
                   profile={profile}
                   combatant={combatant}
+                  removed={snapshot.removedTokenIds.includes(item.id)}
                   settings={snapshot.settings}
                   defaultFaction={snapshot.actor?.role === "GM" ? "npc" : "pc"}
                   disabled={!editable || busy}

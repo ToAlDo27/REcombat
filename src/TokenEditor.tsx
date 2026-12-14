@@ -20,6 +20,7 @@ export interface TokenEditorProps {
   defaultFaction?: "pc" | "npc"
   disabled?: boolean
   canLinkLss?: boolean
+  removed?: boolean
   inline?: boolean
   onSave: (patch: TokenProfilePatch, options?: { lssHpBase?: number }) => Promise<void>
   onAdd: (initiative?: TokenInitiative) => Promise<void>
@@ -34,6 +35,7 @@ export default function TokenEditor({
   defaultFaction,
   disabled,
   canLinkLss = true,
+  removed = false,
   inline = false,
   onSave,
   onAdd,
@@ -48,6 +50,7 @@ export default function TokenEditor({
   const hpStart = useRef<number | undefined>(undefined)
   const incoming = JSON.stringify(initial)
   const linkedLss = !!initial.lss?.sync && initial.lss.provider === "character-api"
+  const syncStopped = linkedLss && (removed || !!initial.lss?.paused)
   const unavailable = linkedLss ? initial.lss?.unavailable ?? [] : []
   const roster = useLssRoster(canLinkLss)
   const selectedCharacter = normalizeLssLink(draft.lss)?.characterId.toLowerCase() ?? ""
@@ -169,27 +172,39 @@ export default function TokenEditor({
           ).map(([key, label, min, max]) => (
             <label key={key}>
               {label}
+              {key === "bonus" && linkedLss && " · LSS"}
               <input
                 required
                 type="number"
                 disabled={
                   linkedLss &&
                   (key === "maxHp" ||
+                    key === "bonus" ||
                     key === "ac" ||
+                    ((key === "hp" || key === "tempHp") && syncStopped) ||
                     (key === "hp" && unavailable.includes("hp")) ||
                     (key === "tempHp" && unavailable.includes("tempHp")))
                 }
                 min={min}
                 max={max}
                 value={
-                  linkedLss &&
-                  (((key === "hp" || key === "maxHp") && unavailable.includes("hp")) ||
-                    (key === "ac" && unavailable.includes("ac")) ||
-                    (key === "tempHp" && unavailable.includes("tempHp")))
-                    ? ""
-                    : draft[key]
+                  key === "bonus" && linkedLss
+                    ? initial.lss?.initiativeBonus ?? ""
+                    : linkedLss &&
+                        (((key === "hp" || key === "maxHp") &&
+                          unavailable.includes("hp")) ||
+                          (key === "ac" && unavailable.includes("ac")) ||
+                          (key === "tempHp" && unavailable.includes("tempHp")))
+                      ? ""
+                      : draft[key]
                 }
-                placeholder={linkedLss && unavailable.length ? "Недоступно" : undefined}
+                placeholder={
+                  key === "bonus" && linkedLss
+                    ? "Из листа"
+                    : linkedLss && unavailable.length
+                      ? "Недоступно"
+                      : undefined
+                }
                 onChange={event => change(key, event.target.value)}
               />
             </label>
@@ -283,7 +298,12 @@ export default function TokenEditor({
             Подготовить сохранённую ссылку для Character API
           </button>
         )}
-        {linkedLss && (
+        {linkedLss && removed && (
+          <p className="token-editor-note">
+            Токен убран из боя. Чтобы снова получать показатели из LSS, верните его в бой.
+          </p>
+        )}
+        {linkedLss && !syncStopped && (
           <p className="token-editor-note">
             Максимум ХП и основное КЗ берутся из листа LSS. Разница с исходным значением
             текущих ХП отправляется как урон или лечение; урон сначала расходует временные

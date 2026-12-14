@@ -1,7 +1,7 @@
-export type LssCommand =
-  | { type: "health.damage" | "health.heal"; amount: number }
-  | { type: "hp.temp.set"; amount: number }
-  | { type: "initiative.roll"; intent?: "normal" | "advantage" | "disadvantage" }
+import type { LssRequestedAction } from "./lssProtocol"
+import { validConditionAction } from "./lssConditions"
+
+export type LssCommand = LssRequestedAction
 
 export type LssStreamEvent = {
   type: "roster" | "character" | "command" | "roll" | "heartbeat"
@@ -121,6 +121,9 @@ export class LssCharacterClient {
         !["normal", "advantage", "disadvantage"].includes(action.intent)
       )
         throw new Error("Некорректный способ броска инициативы.")
+    } else if (!("amount" in action)) {
+      if (!validConditionAction(action))
+        throw new Error("Некорректная команда состояния LSS.")
     } else if (
       !["health.damage", "health.heal", "hp.temp.set"].includes(action.type) ||
       !Number.isSafeInteger(action.amount) ||

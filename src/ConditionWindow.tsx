@@ -1,9 +1,18 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react"
 import OBR from "@owlbear-rodeo/sdk"
 import { ConditionHistory } from "./ConditionHistory"
 import { CONDITIONS, conditionDefinition, conditionTimingLabel } from "./conditions"
 import { ConditionIcon } from "./ConditionIcon"
 import { CONDITION_WINDOW_ID } from "./conditionWindowApi"
+import { lockedCondition, publishesCondition } from "./lssConditions"
+import { sheetId } from "./lssParticipants"
 import { canEdit, orderedCombatants } from "./model"
 import { store } from "./store"
 import { readTokenProfile } from "./tokenData"
@@ -167,6 +176,31 @@ function ConditionEditor({
   const editor = useRef<HTMLDivElement>(null)
   const effects = target.profile.conditions ?? []
   const selected = conditionDefinition(condition)
+  const owner = sheetId(target.profile)
+  const link = target.profile.lss
+  const fromSheet = (effect: ConditionEffect) => !!owner && effect.lssId === owner
+  const blocked = (effect: ConditionEffect) =>
+    fromSheet(effect) &&
+    (link?.paused ||
+      lockedCondition(link, effect.condition) ||
+      !publishesCondition(link, effect.condition))
+  const current = editing ? effects.find(e => e.id === editing.id) : undefined
+  const synced = editing ? fromSheet(editing) : publishesCondition(link, condition)
+  const locked = synced && lockedCondition(link, condition)
+  const paused = synced && (link?.paused || !publishesCondition(link, condition))
+  const disabled =
+    !target.editable || busy || locked || paused || !!current?.awaitingRemoval
+  const note = !owner
+    ? "Последствия в игре определяют ведущий и игрок."
+    : !synced
+      ? "Только в REcombat. Это состояние не передаётся в лист."
+      : paused
+        ? "Синхронизация приостановлена. Дождитесь актуальных данных LSS."
+        : locked
+          ? "Это состояние зависит от другого состояния в LSS. Сначала снимите причину."
+          : current?.awaitingRemoval
+            ? "Срок истёк. LSS пока не подтвердил снятие. Повторить можно в списке ниже."
+            : "Состояние синхронизируется с LSS. Срок и источник хранятся в REcombat."
   const selectEffect = (effect: ConditionEffect) => {
     setCondition(effect.condition)
     setEditing({ ...effect })
@@ -177,16 +211,33 @@ function ConditionEditor({
     setLevel(effect.level ?? 1)
     setError("")
   }
-  const reset = (id: ConditionId = condition) => {
-    setCondition(id)
-    setEditing(null)
-    setSource("")
-    setTimed(false)
-    setDuration("")
-    setTiming("round")
-    setLevel(1)
-    setError("")
-  }
+  const reset = useCallback(
+    (id: ConditionId = condition) => {
+      setCondition(id)
+      setEditing(null)
+      setSource("")
+      setTimed(false)
+      setDuration("")
+      setTiming("round")
+      setLevel(1)
+      setError("")
+    },
+    [condition],
+  )
+  useEffect(() => {
+    if (!editing || busy) return
+    if (!current) {
+      reset()
+      return
+    }
+    if (
+      current.level !== editing.level ||
+      current.remaining !== editing.remaining ||
+      current.source !== editing.source ||
+      current.timing !== editing.timing
+    )
+      selectEffect(current)
+  }, [current, editing, busy, reset])
   const chooseCondition = (id: ConditionId) => {
     const effect = effects.find(e => e.condition === id)
     if (effect) selectEffect(effect)
@@ -213,6 +264,7 @@ function ConditionEditor({
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (disabled) return
     const rounds = timed ? Number(duration) : null
     if (
       rounds !== null &&
@@ -267,6 +319,7 @@ function ConditionEditor({
             <button
               type="button"
               key={item.id}
+              disabled={busy}
               className={condition === item.id ? "selected" : ""}
               aria-pressed={condition === item.id}
               onClick={() => chooseCondition(item.id)}
@@ -284,7 +337,7 @@ function ConditionEditor({
             item.name.toLowerCase().includes(search.trim().toLowerCase()),
           ) && <p>Ничего не найдено.</p>}
         <p className="condition-chooser-note">
-          «Проклят» — отдельный эффект, а не состояние D&amp;D.
+          «Проклят» — дополнительный эффект REcombat.
         </p>
         <details className="condition-token-legend">
           <summary>Обозначения на токенах</summary>
@@ -306,6 +359,7 @@ function ConditionEditor({
           Участник
           <select
             aria-label="Участник для состояний"
+            disabled={busy}
             value={target.key}
             onChange={event => onChoose(event.target.value)}
           >
@@ -324,17 +378,21 @@ function ConditionEditor({
             <div>
               <strong>{selected.name}</strong>
               <small>
-                {selected.effect
-                  ? "Дополнительный эффект"
-                  : editing
-                    ? "Уже действует · можно изменить срок"
-                    : "Состояние D&D 2014"}
+                {locked
+                  ? "LSS · Зависимое состояние"
+                  : current?.awaitingRemoval
+                    ? "LSS · Ожидает снятия"
+                    : selected.effect
+                      ? "Дополнительный эффект"
+                      : editing
+                        ? "Уже действует · можно изменить срок"
+                        : "Состояние D&D 2014"}
               </small>
             </div>
           </div>
           <p className="condition-rule">{selected.description}</p>
-          <p className="condition-rule-note">
-            Последствия в игре определяют ведущий и игрок.
+          <p className="condition-rule-note" role="status">
+            {note}
           </p>
           {!target.editable && (
             <p role="status">У вас нет прав на изменение этого участника.</p>
@@ -346,7 +404,7 @@ function ConditionEditor({
                 <select
                   aria-label={`Уровень истощения ${target.profile.name}`}
                   value={level}
-                  disabled={!target.editable || busy}
+                  disabled={disabled}
                   onChange={event => setLevel(Number(event.target.value))}
                 >
                   {[1, 2, 3, 4, 5, 6].map(value => (
@@ -357,7 +415,7 @@ function ConditionEditor({
                 </select>
               </label>
             )}
-            <fieldset disabled={!target.editable || busy}>
+            <fieldset disabled={disabled}>
               <legend>Срок действия</legend>
               <label className="condition-radio">
                 <input
@@ -423,7 +481,11 @@ function ConditionEditor({
               </label>
               <div className="condition-submit-row">
                 <button type="submit" className="condition-submit">
-                  {editing ? "Сохранить изменения" : "Добавить состояние"}
+                  {busy
+                    ? "Сохраняем…"
+                    : editing
+                      ? "Сохранить изменения"
+                      : "Добавить состояние"}
                 </button>
                 {editing && (
                   <button type="button" onClick={() => remove(editing)}>
@@ -461,17 +523,27 @@ function ConditionEditor({
                         {effect.level ? ` · уровень ${effect.level}` : ""}
                       </strong>
                       <small>
+                        {fromSheet(effect) ? "LSS · " : ""}
                         {effect.source ? `${effect.source} · ` : ""}
-                        {effect.remaining === null
-                          ? "До снятия"
-                          : `${effect.remaining} р. · ${conditionTimingLabel(
-                              effect.timing,
-                            )}`}
+                        {fromSheet(effect) && lockedCondition(link, effect.condition)
+                          ? "Зависимое состояние"
+                          : effect.awaitingRemoval
+                            ? "Ожидает снятия"
+                            : effect.remaining === null
+                              ? "До снятия"
+                              : `${effect.remaining} р. · ${conditionTimingLabel(
+                                  effect.timing,
+                                )}`}
                       </small>
                     </span>
                     <button
                       type="button"
-                      disabled={!target.editable || busy}
+                      disabled={
+                        !target.editable ||
+                        busy ||
+                        blocked(effect) ||
+                        effect.awaitingRemoval
+                      }
                       aria-label={`Изменить ${
                         conditionDefinition(effect.condition).name
                       }${effect.source ? ` · ${effect.source}` : ""} у ${
@@ -483,7 +555,7 @@ function ConditionEditor({
                     </button>
                     <button
                       type="button"
-                      disabled={!target.editable || busy}
+                      disabled={!target.editable || busy || blocked(effect)}
                       aria-label={`Снять ${conditionDefinition(effect.condition).name}${
                         effect.source ? ` · ${effect.source}` : ""
                       } у ${target.profile.name}`}

@@ -20,6 +20,13 @@ export interface LssLink {
   url: string
   sync: boolean
   provider?: "character-api"
+  /** A verified full room roster no longer contains this sheet. Keep its last values. */
+  paused?: true
+  /** The sheet's modifier is informational. LSS already includes it in roll.record.total. */
+  initiativeBonus?: number
+  /** Presence means the sheet has published this part of its snapshot. */
+  statuses?: LssStatus[]
+  exhaustion?: number
   snapshotVersion?: number
   /** Values the latest LSS snapshot cannot safely represent in REcombat. */
   unavailable?: ("hp" | "tempHp" | "ac")[]
@@ -47,8 +54,14 @@ export type ConditionId =
   | "unconscious"
   | "cursed"
 export type ConditionTiming = "round" | "start" | "end"
+export type LssConditionId = Exclude<ConditionId, "cursed" | "exhaustion">
+export type LssStatus = { id: LssConditionId; locked?: true }
 export interface ConditionEffect {
   id: string
+  /** Only effects owned by this sheet participate in condition sync. */
+  lssId?: string
+  /** View-only marker for a finished timer that LSS still reports as active. */
+  awaitingRemoval?: true
   condition: ConditionId
   source: string
   duration: number | null
@@ -90,6 +103,9 @@ export type TokenProfilePatch = Partial<TokenProfile>
 export type TokenInitiative = "manual" | "roll" | "empty"
 export interface Combatant extends TokenProfile {
   id: string
+  /** Scene-only reservation. A local copy cannot be silently re-linked by import. */
+  localLssId?: string
+  initiativeSource?: "lss"
   tokenId?: string
   ownerId: string
   lastRoll?: RollResult
@@ -116,6 +132,8 @@ export interface Turn {
 export interface CombatState {
   combatants: Combatant[]
   removedTokenIds: string[]
+  /** Derived from the current scene journal. Only manual import may restore these sheets. */
+  removedLssIds: string[]
   tokenProfiles: Record<string, TokenProfile>
   settings: Settings
   turn: Turn
@@ -123,7 +141,13 @@ export interface CombatState {
   conditionEvents?: ConditionEvent[]
 }
 export type Command =
-  | { kind: "add"; combatant: Combatant; initiative?: TokenInitiative }
+  | { kind: "add"; combatant: Combatant; initiative?: TokenInitiative; automatic?: true }
+  | {
+      kind: "lssState"
+      id: string
+      characterId: string
+      mode: "pause" | "local" | "relink"
+    }
   | {
       kind: "lssToken"
       id: string
@@ -145,6 +169,7 @@ export type Command =
     }
   | { kind: "conditionRemove"; target: ConditionTarget; effectId: string }
   | { kind: "remove"; id: string }
+  | { kind: "removeMany"; ids: string[] }
   | { kind: "roll"; id: string; result: RollResult }
   | { kind: "settings"; patch: Partial<Settings> }
   | {

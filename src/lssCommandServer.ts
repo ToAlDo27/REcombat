@@ -1,6 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { canEdit } from "./model"
-import { isLssParticipant, lssTarget } from "./lssParticipants"
+import { isLssParticipant, lssTarget, sheetId } from "./lssParticipants"
 import { parseCharacterSnapshot, initiativeFromCharacterReceipt } from "./lssCharacterApi"
 import {
   LssApiError,
@@ -9,6 +9,13 @@ import {
 } from "./lssCharacterClient"
 import { applyLinkedInitiative } from "./lssIntegration"
 import { LSS_COMMAND_CHANNEL, type LssRequestedAction } from "./lssProtocol"
+import { listenForLssCommands } from "./lssCommandGateway"
+import {
+  conditionConfirmed,
+  lockedCondition,
+  publishesCondition,
+  validConditionAction,
+} from "./lssConditions"
 import { readTokenProfile } from "./tokenData"
 import type { CombatStore } from "./store"
 import type { LssPendingJournal, LssPendingCommand } from "./lssPending"
@@ -18,6 +25,7 @@ const object = (value: unknown): value is Record<string, unknown> =>
 const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms))
 const validAction = (value: unknown): value is LssRequestedAction => {
   if (!object(value)) return false
+  if (validConditionAction(value)) return true
   if (value.type === "initiative.roll")
     return (
       value.intent === undefined ||
@@ -89,9 +97,20 @@ export function startLssCommandServer(options: {
       requestId,
       characterId,
       tokenId,
-      kind: action.type === "initiative.roll" ? "initiative" : "health",
+      kind:
+        action.type === "initiative.roll"
+          ? "initiative"
+          : "amount" in action
+            ? "health"
+            : "condition",
       action: action.type,
-      ...(action.type === "initiative.roll" ? {} : { amount: action.amount }),
+      ...("amount" in action
+        ? { amount: action.amount }
+        : "condition" in action
+          ? { condition: action.condition }
+          : action.type === "exhaustion.set"
+            ? { amount: action.value }
+            : {}),
       sentAt: Date.now(),
     }
     await journal.add(entry)
@@ -131,9 +150,40 @@ export function startLssCommandServer(options: {
         }
       }
     }
-    ensureScene()
     let receipt: unknown
     for (;;) {
+      // Recheck the live target after waiting in a queue or backing off on 429.
+      // A detached or paused sheet must never receive a delayed write.
+      try {
+        ensureScene()
+        const current = store.getSnapshot()
+        const item = current.items.find(row => row.id === tokenId)
+        const profile =
+          current.combatants.find(row => lssTarget(row, current.items) === tokenId) ??
+          (item && (current.tokenProfiles[tokenId] ?? readTokenProfile(item)))
+        if (
+          sheetId(profile) !== characterId ||
+          profile?.lss?.paused ||
+          current.removedTokenIds?.includes(tokenId) ||
+          !options.known(characterId) ||
+          !options.approved(tokenId, characterId)
+        )
+          throw new Error("Связь с листом изменилась. Команда не отправлена.")
+        if (validConditionAction(action)) {
+          const id = action.type === "exhaustion.set" ? "exhaustion" : action.condition
+          if (options.supports?.(characterId, action.type) === false)
+            throw new Error("Это действие сейчас недоступно в листе LSS.")
+          if (!publishesCondition(profile?.lss, id))
+            throw new Error("Лист не передал данные этого состояния.")
+          if (lockedCondition(profile?.lss, id))
+            throw new Error(
+              "Состояние зависит от другого состояния в LSS. Сначала снимите причину.",
+            )
+        }
+      } catch (reason) {
+        await journal.remove(requestId)
+        throw reason
+      }
       try {
         receipt = await client.command(characterId, requestId, actual)
         break
@@ -236,6 +286,15 @@ export function startLssCommandServer(options: {
           (!Number.isFinite(expectedVersion) || parsed.version >= expectedVersion)
         ) {
           await options.applySnapshot(snapshot)
+          if (validConditionAction(action) && !conditionConfirmed(parsed, action)) {
+            await journal.remove(requestId)
+            throw new Error(
+              action.type === "condition.remove" &&
+              lockedCondition(parsed, action.condition)
+                ? "Состояние удерживается другим состоянием в LSS. Сначала снимите причину."
+                : "Состояние в листе отличается от запрошенного. Проверьте LSS.",
+            )
+          }
           updated = true
           break
         }
@@ -289,7 +348,7 @@ export function startLssCommandServer(options: {
             )
             if (applied > 0) await journal.remove(entry.requestId)
           } else if (
-            entry.kind === "health" &&
+            (entry.kind === "health" || entry.kind === "condition") &&
             ["saved", "unchanged"].includes(String(receipt.phase))
           ) {
             const snapshot = await client.character(entry.characterId)
@@ -364,6 +423,8 @@ export function startLssCommandServer(options: {
           current.settings.playerEdit === "own" &&
           item?.createdUserId !== actor.id) ||
       !profile?.lss?.sync ||
+      profile.lss.paused ||
+      current.removedTokenIds?.includes(targetId) ||
       profile.lss.provider !== "character-api"
     ) {
       if (value.type === "request")
@@ -371,6 +432,18 @@ export function startLssCommandServer(options: {
       return
     }
     const characterId = profile.lss.characterId.toLowerCase()
+    if (
+      value.type === "request" &&
+      validConditionAction(value.action) &&
+      value.expectedCharacterId !== characterId
+    ) {
+      void reply(
+        requestId,
+        event.connectionId,
+        "Привязка персонажа изменилась. Выберите его заново.",
+      )
+      return
+    }
     if (!options.approved(targetId, characterId)) {
       if (value.type === "request")
         void reply(
@@ -424,7 +497,12 @@ export function startLssCommandServer(options: {
       )
       return
     }
-    const fingerprint = JSON.stringify([event.connectionId, value.tokenId, action])
+    const fingerprint = JSON.stringify([
+      event.connectionId,
+      value.tokenId,
+      characterId,
+      action,
+    ])
     const previousResult = completed.get(requestId)
     const previousRequest = pending.get(requestId)
     if (previousResult || previousRequest) {
@@ -488,7 +566,7 @@ export function startLssCommandServer(options: {
         if (completed.size > 256) completed.delete(completed.keys().next().value!)
       })
   }
-  const unsubscribe = OBR.broadcast.onMessage(LSS_COMMAND_CHANNEL, receive)
+  const unsubscribe = listenForLssCommands(receive)
   return {
     reconcile,
     acknowledge: async (requestId: string) => {

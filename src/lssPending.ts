@@ -1,11 +1,15 @@
-export type LssPendingKind = "health" | "initiative"
+import { isSheetCondition, validLevel } from "./lssConditions"
+import type { LssConditionId } from "./types"
+import type { LssRequestedAction } from "./lssProtocol"
+export type LssPendingKind = "health" | "initiative" | "condition"
 
 export type LssPendingCommand = {
   requestId: string
   characterId: string
   tokenId: string
   kind: LssPendingKind
-  action: "health.damage" | "health.heal" | "hp.temp.set" | "initiative.roll"
+  action: LssRequestedAction["type"]
+  condition?: LssConditionId
   amount?: number
   sentAt: number
 }
@@ -28,17 +32,23 @@ function valid(value: unknown): value is LssPendingCommand {
     typeof value.tokenId === "string" &&
     value.tokenId.length > 0 &&
     value.tokenId.length <= 200 &&
-    (value.kind === "health" || value.kind === "initiative") &&
-    ["health.damage", "health.heal", "hp.temp.set", "initiative.roll"].includes(
-      String(value.action),
-    ) &&
-    (value.action === "initiative.roll"
-      ? value.kind === "initiative" && value.amount === undefined
-      : value.kind === "health" &&
-        typeof value.amount === "number" &&
-        Number.isSafeInteger(value.amount) &&
-        value.amount >= (value.action === "hp.temp.set" ? 0 : 1) &&
-        value.amount <= 1_000_000) &&
+    (value.kind === "condition"
+      ? value.action === "exhaustion.set"
+        ? validLevel(value.amount) && value.condition === undefined
+        : (value.action === "condition.add" || value.action === "condition.remove") &&
+          isSheetCondition(value.condition) &&
+          value.amount === undefined
+      : value.condition === undefined &&
+        (value.action === "initiative.roll"
+          ? value.kind === "initiative" && value.amount === undefined
+          : value.kind === "health" &&
+            ["health.damage", "health.heal", "hp.temp.set"].includes(
+              String(value.action),
+            ) &&
+            typeof value.amount === "number" &&
+            Number.isSafeInteger(value.amount) &&
+            value.amount >= (value.action === "hp.temp.set" ? 0 : 1) &&
+            value.amount <= 1_000_000)) &&
     typeof value.sentAt === "number" &&
     Number.isSafeInteger(value.sentAt) &&
     value.sentAt >= 0

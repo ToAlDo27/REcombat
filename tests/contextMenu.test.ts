@@ -64,7 +64,7 @@ function fixture() {
     getSnapshot: () => snapshot,
     addTokens: vi.fn<[Item[]], Promise<void>>(async () => undefined),
   }
-  const open = vi.fn<[string, ("data" | "conditions" | "lss")?], Promise<void>>(
+  const open = vi.fn<[string, ("data" | "conditions" | "lss" | "sheet")?], Promise<void>>(
     async () => undefined,
   )
   const start = () => startTokenContextMenus(store, sdk as never, open)
@@ -90,18 +90,36 @@ describe("token context menus", () => {
   it("shows single-token actions and batch addition only for character/mount images", () => {
     const host = fixture()
     host.start()
-    expect(host.menus.size).toBe(4)
+    expect(host.menus.size).toBe(Object.keys(TOKEN_MENU_IDS).length)
     for (const menu of host.menus.values()) {
       const filter = menu.icons[0].filter!
       expect(filter.min).toBe(1)
       expect(filter.max).toBe(menu.id === TOKEN_MENU_IDS.add ? undefined : 1)
       const accepts = (item: Item) =>
         filter.every!.every(rule => {
-          const actual = item[rule.key as keyof Item]
+          const actual = (
+            Array.isArray(rule.key) ? rule.key : [rule.key]
+          ).reduce<unknown>(
+            (current, key) => (current as Record<string, unknown> | undefined)?.[key],
+            item,
+          )
           return rule.operator === "!=" ? actual !== rule.value : actual === rule.value
         })
-      expect(accepts(token("hero"))).toBe(true)
-      expect(accepts(token("horse", { layer: "MOUNT" }))).toBe(true)
+      expect(accepts(token("hero"))).toBe(menu.id !== TOKEN_MENU_IDS.sheet)
+      expect(accepts(token("horse", { layer: "MOUNT" }))).toBe(
+        menu.id !== TOKEN_MENU_IDS.sheet,
+      )
+      expect(
+        accepts(
+          token("linked", {
+            metadata: {
+              "com.toaldo27.recombat/token": {
+                lss: { provider: "character-api", sync: true },
+              },
+            },
+          }),
+        ),
+      ).toBe(true)
       for (const layer of ["MAP", "TEXT", "NOTE", "ATTACHMENT", "PROP"] as const)
         expect(accepts(token("other", { layer }))).toBe(false)
       expect(accepts(token("text", { type: "TEXT" }))).toBe(false)
@@ -256,7 +274,11 @@ describe("token context menus", () => {
     const stop = host.start()
     stop()
     release.forEach(resolve => resolve())
-    await vi.waitFor(() => expect(host.sdk.contextMenu.remove).toHaveBeenCalledTimes(4))
+    await vi.waitFor(() =>
+      expect(host.sdk.contextMenu.remove).toHaveBeenCalledTimes(
+        Object.keys(TOKEN_MENU_IDS).length,
+      ),
+    )
   })
 
   it("reports registration errors without leaving unhandled rejections", async () => {

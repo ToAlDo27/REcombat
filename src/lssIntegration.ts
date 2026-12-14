@@ -76,6 +76,7 @@ export async function applyLinkedInitiative(
     if (
       !c ||
       !c.lss?.sync ||
+      (c.lss.paused && provider !== "character-api") ||
       (provider !== undefined && c.lss.provider !== provider) ||
       (provider !== undefined && (!target || !isApproved(target, characterId))) ||
       c.lss.characterId.toLowerCase() !== characterId.toLowerCase() ||
@@ -84,7 +85,14 @@ export async function applyLinkedInitiative(
     )
       continue
     await store.dispatch(
-      { kind: "patch", id: c.id, patch: { initiative } },
+      {
+        kind: "patch",
+        id: c.id,
+        patch: {
+          initiative,
+          ...(provider === "character-api" ? { initiativeSource: "lss" as const } : {}),
+        },
+      },
       `${identity}:${c.id}`,
     )
     applied++
@@ -100,12 +108,13 @@ export async function applyLinkedInitiative(
     )
       break
     const item = current.items.find(candidate => candidate.id === initial.id)
-    if (!item) continue
+    if (!item || current.removedTokenIds?.includes(item.id)) continue
     if (item.type !== "IMAGE" || !["CHARACTER", "MOUNT"].includes(item.layer)) continue
     if (current.combatants.some(c => c.tokenId === item.id)) continue
     const profile = current.tokenProfiles[item.id] ?? readTokenProfile(item)
     if (
       !profile.lss?.sync ||
+      profile.lss.paused ||
       (provider !== undefined && profile.lss.provider !== provider) ||
       (provider !== undefined && !isApproved(item.id, characterId)) ||
       profile.lss.characterId.toLowerCase() !== characterId.toLowerCase()

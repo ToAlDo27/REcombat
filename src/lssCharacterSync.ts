@@ -21,12 +21,24 @@ function snapshotPatch(
   }
   if (
     !Object.keys(patch).length &&
+    !profile.lss.paused &&
+    JSON.stringify(profile.lss.statuses) === JSON.stringify(snapshot.statuses) &&
+    profile.lss.exhaustion === snapshot.exhaustion &&
+    profile.lss.initiativeBonus === snapshot.initiativeBonus &&
     profile.lss.snapshotVersion === snapshot.version &&
     JSON.stringify(profile.lss.unavailable ?? []) ===
       JSON.stringify(snapshot.unavailable ?? [])
   )
     return null
   patch.lss = { ...profile.lss, snapshotVersion: snapshot.version }
+  delete patch.lss.paused
+  if (snapshot.statuses) patch.lss.statuses = snapshot.statuses
+  else delete patch.lss.statuses
+  if (snapshot.exhaustion !== undefined) patch.lss.exhaustion = snapshot.exhaustion
+  else delete patch.lss.exhaustion
+  if (snapshot.initiativeBonus !== undefined)
+    patch.lss.initiativeBonus = snapshot.initiativeBonus
+  else delete patch.lss.initiativeBonus
   if (snapshot.unavailable?.length) patch.lss.unavailable = snapshot.unavailable
   else delete patch.lss.unavailable
   return patch
@@ -77,6 +89,7 @@ export function createCharacterSnapshotApplier(
         const item = current.items.find(candidate => candidate.id === original.id)
         if (
           !item ||
+          current.removedTokenIds?.includes(item.id) ||
           item.type !== "IMAGE" ||
           !["CHARACTER", "MOUNT"].includes(item.layer)
         )

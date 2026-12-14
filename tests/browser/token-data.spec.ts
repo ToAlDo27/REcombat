@@ -171,17 +171,15 @@ test("a prepared token retains its LSS link, stats and initiative through adding
     "21",
   )
   await edit(page, "Временные ХП Северный волк", "5")
-  await page.getByLabel("Отметить Северный волк для урона").check()
+  await page.getByLabel("Выбрать Северный волк", {exact:true}).check()
   await page.getByLabel("Урон", { exact: true }).fill("8")
   await page.getByRole("button", { name: /По отметкам/ }).click()
   await expect(
     page.getByLabel("Временные ХП Северный волк", { exact: true }),
   ).toHaveValue("0")
   await expect(page.getByLabel("ХП Северный волк", { exact: true })).toHaveValue("20")
-  await rows(page)
-    .getByRole("button", { name: "Удалить Северный волк", exact: true })
-    .click()
-  await rows(page).getByRole("button", { name: "Убрать", exact: true }).click()
+  await page.getByRole("button", { name: "Убрать из боя", exact: true }).click()
+  await page.getByRole("button", { name: "Убрать", exact: true }).click()
   await expect(rows(page)).toHaveCount(0)
   await expect
     .poll(() => scene.items[0].metadata[PROFILE_KEY])

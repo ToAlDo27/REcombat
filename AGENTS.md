@@ -1,6 +1,7 @@
 # REcombat maintenance
 
 - Product: **REcombat**, author **ToAlDo27**. Keep the existing repository and install URL.
+- For requested REcombat updates, publish to the existing GitHub Pages site after successful checks and verify the live version. This is the default until the user asks to pause releases. Keep previews and analysis local when requested.
 - Preserve `com.toaldo27.recombat` metadata keys and the schema-1 scene journal. Opening the tracker must never reset a scene. Token metadata is a portable mirror of confirmed journal data.
 - Each published update must increase the semantic version in package.json, package-lock.json, and public/manifest.json, and add notes to src/releases.json and CHANGELOG.md. Keep older release notes. Run `npm run check:release`.
 - Validate changes with `npm test`, `npm run lint`, and `npm run package`. Run relevant Playwright scenarios for changes to token data, LSS integration, and playback. Sound checks must measure real synthetic audio, without recording the user's desktop.

@@ -6,6 +6,8 @@ import OBR, {
 } from "@owlbear-rodeo/sdk"
 import { store, type CombatStore } from "./store"
 import { openTokenWindow } from "./tokenWindowApi"
+import { readTokenProfile, TOKEN_DATA_KEY } from "./tokenData"
+import { sheetId } from "./lssParticipants"
 import { PREFIX } from "./types"
 
 export const TOKEN_MENU_IDS = {
@@ -13,6 +15,7 @@ export const TOKEN_MENU_IDS = {
   data: `${PREFIX}/token-data`,
   conditions: `${PREFIX}/token-conditions`,
   lss: `${PREFIX}/token-lss`,
+  sheet: `${PREFIX}/token-sheet`,
 } as const
 
 type ContextMenuSdk = Pick<typeof OBR, "contextMenu" | "notification">
@@ -135,6 +138,43 @@ export function startTokenContextMenus(
       onClick: action(async context => {
         const { items } = currentTokens(context)
         await openWindow(items[0].id, "conditions")
+      }),
+    },
+    {
+      id: TOKEN_MENU_IDS.sheet,
+      icons: [
+        {
+          icon: new URL("lss-link.svg", document.baseURI).href,
+          label: "Лист персонажа LSS",
+          filter: {
+            ...tokenFilter(true),
+            every: [
+              ...tokenFilter(true).every!,
+              {
+                key: ["metadata", TOKEN_DATA_KEY, "lss", "provider"],
+                value: "character-api",
+              },
+              { key: ["metadata", TOKEN_DATA_KEY, "lss", "sync"], value: true },
+            ],
+          },
+        },
+      ],
+      onClick: action(async context => {
+        const { snapshot, items } = currentTokens(context)
+        if (items.length !== 1) throw new Error("Выберите один токен.")
+        const token = items[0]
+        const profile =
+          snapshot.combatants.find(row => row.tokenId === token.id) ??
+          snapshot.tokenProfiles[token.id] ??
+          readTokenProfile(token)
+        if (
+          !sheetId(profile) ||
+          (snapshot.actor?.role !== "GM" &&
+            snapshot.settings.hideNpcStats &&
+            profile.faction === "npc")
+        )
+          throw new Error("Лист этого персонажа недоступен.")
+        await openWindow(token.id, "sheet")
       }),
     },
     {

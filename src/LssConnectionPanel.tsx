@@ -2,7 +2,9 @@ import { useEffect, useState } from "react"
 import OBR from "@owlbear-rodeo/sdk"
 import { connectLss } from "./lssConnect"
 import { LSS_CLIENT_DOMAIN } from "./lssCharacterAuth"
-import { LssSessionVault, type LssSession } from "./lssSession"
+import { LssSessionVault, lssSessionKey, type LssSession } from "./lssSession"
+import { readAutomation, saveAutomation, type LssAutomation } from "./lssAutomation"
+import { LssCode, LssPlayerInvite } from "./LssInvite"
 import { type Snapshot } from "./types"
 import { LSS_LOCAL_CONTROL } from "./lssProtocol"
 import type { LssPendingCommand } from "./lssPending"
@@ -10,6 +12,7 @@ import { listenToLss, useLssRoster } from "./useLssRoster"
 import { isLssParticipant, lssTarget, sheetId } from "./lssParticipants"
 import { isLssBindingApproved } from "./lssBindings"
 import { store } from "./store"
+import { conditionDefinition } from "./conditions"
 
 export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
   const [session, setSession] = useState<LssSession | null>(null)
@@ -30,6 +33,10 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
   })
   const gmId = snapshot.actor?.role === "GM" ? snapshot.actor.id : ""
   const roomId = OBR.room.id
+  const vaultKey = lssSessionKey(roomId, gmId)
+  const [options, setOptions] = useState<LssAutomation>(() =>
+    readAutomation(vaultKey, true),
+  )
   const roster = useLssRoster(!!gmId)
   const [importResult, setImportResult] = useState("")
   const [importing, setImporting] = useState(false)
@@ -40,7 +47,11 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
       return
     }
     const vault = new LssSessionVault(roomId, gmId)
-    const read = () => setSession(vault.read())
+    const read = () => {
+      const current = vault.read()
+      setSession(current)
+      setOptions(readAutomation(vault.key, !current))
+    }
     read()
     window.addEventListener("storage", read)
     return () => window.removeEventListener("storage", read)
@@ -74,11 +85,61 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
     return stop
   }, [gmId, snapshot.actor])
 
-  if (!gmId) return null
+  if (!gmId)
+    return snapshot.actor?.role === "PLAYER" ? (
+      <LssPlayerInvite key={snapshot.actor.connectionId} snapshot={snapshot} />
+    ) : null
+  const persist = (next: LssAutomation) => {
+    try {
+      saveAutomation(vaultKey, next)
+      setOptions(next)
+      setError("")
+      return true
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Не удалось сохранить настройки.",
+      )
+      return false
+    }
+  }
+  const preferences = (
+    <fieldset className="lss-automation" disabled={busy || importing}>
+      <legend className="visually-hidden">Автоматизация LSS</legend>
+      <label>
+        <input
+          type="checkbox"
+          checked={options.importNew}
+          onChange={event =>
+            persist({ ...options, importNew: event.currentTarget.checked })
+          }
+        />
+        Автоматически добавлять новых персонажей
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={options.showCode}
+          onChange={event =>
+            persist({ ...options, showCode: event.currentTarget.checked })
+          }
+        />
+        Показывать код игрокам в этой комнате Owlbear
+      </label>
+    </fieldset>
+  )
   const characters =
     roster.connected && connection.state === "connected" ? roster.characters : null
   const present = new Set(snapshot.combatants.map(sheetId))
-  const missing = characters?.filter(entry => !present.has(entry.characterId)).length ?? 0
+  const excluded = new Set(snapshot.removedLssIds)
+  const available = characters?.filter(entry => !excluded.has(entry.characterId)) ?? []
+  const missing = available.filter(entry => !present.has(entry.characterId)).length
+  const returning =
+    characters?.filter(
+      entry => excluded.has(entry.characterId) && !present.has(entry.characterId),
+    ) ?? []
+  const local = new Map(
+    snapshot.combatants.filter(row => row.localLssId).map(row => [row.localLssId, row]),
+  )
   const needsApproval = snapshot.combatants.some(
     row =>
       isLssParticipant(row) &&
@@ -86,13 +147,23 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
       characters?.some(entry => entry.characterId === sheetId(row)) &&
       !isLssBindingApproved(roomId, gmId, row.id, sheetId(row)!),
   )
-  const importAll = async () => {
+  const importCharacters = async (restoreId?: string) => {
     if (!characters?.length || importing) return
     setImporting(true)
     setError("")
     setImportResult("")
     try {
-      const count = await store.importLssCharacters(characters)
+      const copy = restoreId && local.get(restoreId)
+      if (restoreId && copy) {
+        await store.changeLssLink(copy.id, restoreId, "relink")
+        setImportResult("Связь восстановлена. Показатели обновятся из листа.")
+        return
+      }
+      const count = await store.importLssCharacters(
+        restoreId
+          ? returning.filter(entry => entry.characterId === restoreId)
+          : available,
+      )
       setImportResult(
         count ? `Добавлено в REcombat: ${count}.` : "Синхронизация подтверждена.",
       )
@@ -114,7 +185,7 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
       .catch(() => setError("Не удалось связаться с подключением LSS."))
   }
   const connect = () => {
-    if (busy) return
+    if (busy || !persist(options)) return
     setError("")
     setBusy(true)
     void connectLss({
@@ -164,17 +235,19 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
         <div>
           {connection.message && <p role="status">{connection.message}</p>}
           {session.roomCode && (
-            <div className="lss-code">
-              <span>Код для игроков</span>
-              <strong>{session.roomCode}</strong>
-            </div>
+            <LssCode
+              key={session.roomCode}
+              label="Код для игроков"
+              code={session.roomCode}
+            />
           )}
           {!session.roomCode && (
             <p>
               Код комнаты не получен от LSS. Проверьте подключение у разработчиков LSS.
             </p>
           )}
-          {session.roomCode && <p>Введите код в меню «Комната» на листе LSS.</p>}
+          {session.roomCode && <p>Игрок вводит код в меню «Комната» своего листа LSS.</p>}
+          {preferences}
           {connection.state === "connected" && (
             <div className="lss-import">
               <span>
@@ -182,26 +255,67 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
                   ? "Загружаем состав комнаты…"
                   : !characters.length
                     ? "Пока нет подключённых листов."
-                    : `В бою ${characters.length - missing} из ${
-                        characters.length
-                      } персонажей комнаты`}
+                    : `Связано с REcombat · ${
+                        characters.filter(entry => present.has(entry.characterId)).length
+                      } из ${characters.length}`}
               </span>
-              <button
-                type="button"
-                className="primary"
-                onClick={importAll}
-                disabled={
-                  !characters?.length || importing || busy || (!missing && !needsApproval)
-                }
-              >
-                {importing
-                  ? "Переносим…"
-                  : characters?.length && !missing
-                    ? needsApproval
-                      ? "Подтвердить синхронизацию"
-                      : "Все персонажи в REcombat"
-                    : "Добавить всех в REcombat"}
-              </button>
+              {((!options.importNew && !returning.length) ||
+                !!missing ||
+                needsApproval) && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => void importCharacters()}
+                  disabled={
+                    !characters?.length ||
+                    importing ||
+                    busy ||
+                    (!missing && !needsApproval)
+                  }
+                >
+                  {importing
+                    ? "Переносим…"
+                    : characters?.length && !missing
+                      ? needsApproval
+                        ? "Подтвердить синхронизацию"
+                        : "Все персонажи в REcombat"
+                      : returning.length
+                        ? "Добавить новых в REcombat"
+                        : "Добавить всех в REcombat"}
+                </button>
+              )}
+              {returning.length > 0 && (
+                <div className="lss-return">
+                  <strong>Только вручную</strong>
+                  {returning.map(({ characterId, name }) => {
+                    const copy = local.get(characterId)
+                    const label = (copy?.name ?? name) + " · " + characterId.slice(-6)
+                    const action = copy ? "Снова связать" : "Вернуть в бой"
+                    return (
+                      <div key={characterId}>
+                        <span>
+                          {label}
+                          {copy && " · Локальный"}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy || importing}
+                          aria-label={action + " · " + label}
+                          onClick={() => void importCharacters(characterId)}
+                        >
+                          {action}
+                        </button>
+                      </div>
+                    )
+                  })}
+                  {returning.some(entry => local.has(entry.characterId)) && (
+                    <span>
+                      При повторной привязке ХП и КЗ обновятся из листа. Локальные правки
+                      в LSS не отправятся.
+                    </span>
+                  )}
+                </div>
+              )}
               {importResult && <span role="status">{importResult}</span>}
             </div>
           )}
@@ -240,6 +354,17 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
                     "health.heal": "лечение",
                     "hp.temp.set": "временные ХП",
                     "initiative.roll": "инициатива",
+                    "condition.add":
+                      "наложить " +
+                      (entry.condition
+                        ? conditionDefinition(entry.condition).name
+                        : "состояние"),
+                    "condition.remove":
+                      "снять " +
+                      (entry.condition
+                        ? conditionDefinition(entry.condition).name
+                        : "состояние"),
+                    "exhaustion.set": "истощение",
                   }[entry.action]
                   return (
                     <li key={entry.requestId}>
@@ -286,6 +411,7 @@ export function LssConnectionPanel({ snapshot }: { snapshot: Snapshot }) {
             В окне LSS подтвердите доступ для {LSS_CLIENT_DOMAIN}. Здесь появится код, по
             которому игроки подключат свои листы.
           </p>
+          {preferences}
           {busy && (
             <p role="status">Оставьте панель открытой до завершения подключения.</p>
           )}

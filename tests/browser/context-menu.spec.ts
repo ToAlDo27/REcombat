@@ -11,6 +11,7 @@ const MENU = {
   add: `${PREFIX}/add-token`,
   data: `${PREFIX}/token-data`,
   conditions: `${PREFIX}/token-conditions`,
+  sheet: `${PREFIX}/token-sheet`,
   lss: `${PREFIX}/token-lss`,
 }
 const MODAL_ID = `${PREFIX}/token-window`

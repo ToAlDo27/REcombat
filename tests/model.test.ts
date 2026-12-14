@@ -30,6 +30,81 @@ const op = (
 ): Operation => ({ ...command, schema: 1, clock, actorId, idempotencyId })
 
 describe("persistent combat operation reducer", () => {
+  it("keeps a removed sheet out when a delayed automatic import is replayed, until manual restoration", () => {
+    const characterId = "65400000000000000000ab01"
+    const hero = newLssParticipant({ characterId, name: "Лис" }, "gm")
+    const entries = [
+      op({ kind: "add", combatant: hero }, 1),
+      op({ kind: "remove", id: hero.id }, 2),
+      op({ kind: "add", combatant: hero, automatic: true }, 3, "second-gm"),
+    ]
+    const removed = reduceOperations([...entries].reverse())
+    expect(removed.combatants).toHaveLength(0)
+    expect(removed.removedLssIds).toEqual([characterId])
+    const restored = reduceOperations([
+      ...entries,
+      op({ kind: "add", combatant: hero }, 4),
+    ])
+    expect(restored.combatants).toHaveLength(1)
+    expect(restored.removedLssIds).toEqual([])
+  })
+
+  it("preserves local token effects and rejects delayed updates or changes for another sheet", () => {
+    const characterId = "65400000000000000000ab01"
+    const other = "65400000000000000000ab02"
+    const hero = {
+      ...newLssParticipant({ characterId, name: "Лис" }, "gm"),
+      tokenId: "t",
+      hp: 12,
+      maxHp: 20,
+      ac: 16,
+      initiative: 18,
+      temporaryAc: { value: 22, duration: 3, remaining: 2 },
+    }
+    const state = (mode: "pause" | "local" | "relink", id = characterId): Command => ({
+      kind: "lssState",
+      id: hero.id,
+      characterId: id,
+      mode,
+    })
+    const entries = [
+      op({ kind: "add", combatant: hero }, 1),
+      op(state("pause", other), 2),
+      op(state("local"), 3),
+    ]
+    expect(reduceOperations(entries).combatants[0]).toEqual(hero)
+    const local = reduceOperations([
+      ...entries,
+      op(state("pause"), 4),
+      op(state("local"), 5),
+      op({ kind: "hp", id: hero.id, delta: -3 }, 6),
+      op(
+        {
+          kind: "token",
+          tokenId: "t",
+          base: tokenProfileFromCombatant(hero),
+          patch: { hp: 3, lss: { ...hero.lss!, snapshotVersion: 101 } },
+        },
+        7,
+      ),
+      op(state("relink", other), 8),
+    ])
+    expect(local.combatants[0]).toMatchObject({
+      ...hero,
+      hp: 9,
+      lss: null,
+      localLssId: characterId,
+    })
+    expect(local.tokenProfiles.t).toMatchObject({
+      lss: null,
+      hp: 9,
+      initiative: 18,
+      temporaryAc: hero.temporaryAc,
+    })
+    expect(local.removedTokenIds).toEqual([])
+    expect(local.removedLssIds).toEqual([characterId])
+  })
+
   it("merges a registered token without resetting the turn, initiative or temporary shield", () => {
     const hero = newLssParticipant(
       { characterId: "65400000000000000000ab01", name: "Лис" },

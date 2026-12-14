@@ -25,9 +25,14 @@ export const token: Image = {
   grid: { dpi: 150, offset: { x: 0, y: 0 } },
 }
 
-export const startLssMock = async (page: Page, gmId: string, initialSnapshot: unknown) =>
+export const startLssMock = async (
+  page: Page,
+  gmId: string,
+  initialSnapshot: unknown,
+  resume = false,
+) =>
   page.evaluate(
-    async ({ apiRoomId, initialSnapshot, gmId }) => {
+    async ({ apiRoomId, initialSnapshot, gmId, resume }) => {
       const nativeFetch = window.fetch.bind(window)
       window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith("/events")) {
@@ -70,22 +75,23 @@ export const startLssMock = async (page: Page, gmId: string, initialSnapshot: un
       }) as typeof fetch
       const { LssSessionVault } = await import("/src/lssSession.ts")
       const vault = new LssSessionVault("mock-room", gmId)
-      localStorage.setItem(
-        vault.key,
-        JSON.stringify({
-          schema: 1,
-          clientId: "recombat",
-          externalRoomId: "mock-room",
-          gmId,
-          roomId: apiRoomId,
-          roomCode: "ABC123",
-          accessToken: "mock-access",
-          refreshToken: "mock-refresh",
-          expiresAt: Date.now() + 600_000,
-        }),
-      )
+      if (!resume)
+        localStorage.setItem(
+          vault.key,
+          JSON.stringify({
+            schema: 1,
+            clientId: "recombat",
+            externalRoomId: "mock-room",
+            gmId,
+            roomId: apiRoomId,
+            roomCode: "ABC123",
+            accessToken: "mock-access",
+            refreshToken: "mock-refresh",
+            expiresAt: Date.now() + 600_000,
+          }),
+        )
       window.dispatchEvent(new Event("storage"))
       await import("/src/background.ts")
     },
-    { apiRoomId: "654000000000000000000001", initialSnapshot, gmId },
+    { apiRoomId: "654000000000000000000001", initialSnapshot, gmId, resume },
   )

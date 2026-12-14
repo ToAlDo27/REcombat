@@ -3,9 +3,11 @@ import { parseInput } from "./clashScene"
 
 export function DamageForm({
   markedCount,
+  blocked = false,
   onApply,
 }: {
   markedCount: number
+  blocked?: boolean
   onApply: (value: number, fromMap: boolean) => Promise<number>
 }) {
   const [amount, setAmount] = useState("")
@@ -14,7 +16,7 @@ export function DamageForm({
   const [error, setError] = useState("")
   const sending = useRef(false)
   async function apply(fromMap: boolean) {
-    if (sending.current) return
+    if (sending.current || (!fromMap && blocked)) return
     sending.current = true
     setBusy(true)
     setError("")
@@ -34,7 +36,11 @@ export function DamageForm({
   return (
     <section className="damage-panel" aria-label="Нанесение урона">
       <h2>Нанести урон</h2>
-      <p>Отметьте цели в списке или выделите токены на карте.</p>
+      <p>
+        {blocked
+          ? "Для урона снимите отметки с участников на паузе или с недоступными ХП."
+          : "Отметьте цели в списке или выделите токены на карте."}
+      </p>
       <div className="damage-actions">
         <label>
           Значение урона
@@ -59,7 +65,7 @@ export function DamageForm({
         </label>
         <button
           type="button"
-          disabled={busy || !amount.trim() || !markedCount}
+          disabled={busy || blocked || !amount.trim() || !markedCount}
           onClick={() => void apply(false)}
         >
           По отметкам ({markedCount})

@@ -2,11 +2,31 @@ import OBR from "@owlbear-rodeo/sdk"
 import { LSS_COMMAND_CHANNEL, type LssRequestedAction } from "./lssProtocol"
 import type { CombatStore } from "./store"
 
+// Owlbear unsubscribes the entire frame from a channel. Keep the shared
+// subscription until every concurrent command has finished.
+type CommandListener = (event: { connectionId: string; data: unknown }) => void
+const listeners = new Set<CommandListener>()
+let unsubscribe: (() => void) | undefined
+export function listenForLssCommands(callback: CommandListener) {
+  listeners.add(callback)
+  unsubscribe ??= OBR.broadcast.onMessage(LSS_COMMAND_CHANNEL, event => {
+    for (const listener of listeners) listener(event)
+  })
+  return () => {
+    listeners.delete(callback)
+    if (!listeners.size) {
+      unsubscribe?.()
+      unsubscribe = undefined
+    }
+  }
+}
+
 /** Ask the GM's background frame to act; credentials never pass through Owlbear. */
 export function requestLssAction(
   store: CombatStore,
   tokenId: string,
   action: LssRequestedAction,
+  expectedCharacterId?: string,
 ): Promise<void> {
   const actor = store.getSnapshot().actor
   if (!actor) return Promise.reject(new Error("Не удалось определить участника комнаты."))
@@ -23,7 +43,7 @@ export function requestLssAction(
       if (error) reject(new Error(error))
       else resolve()
     }
-    const stop = OBR.broadcast.onMessage(LSS_COMMAND_CHANNEL, event => {
+    const stop = listenForLssCommands(event => {
       const state = store.getSnapshot()
       const sender = [state.actor, ...state.party].find(
         candidate =>
@@ -79,7 +99,14 @@ export function requestLssAction(
       void OBR.broadcast
         .sendMessage(
           LSS_COMMAND_CHANNEL,
-          { type: "request", requestId, tokenId, target, action },
+          {
+            type: "request",
+            requestId,
+            tokenId,
+            target,
+            action,
+            ...(expectedCharacterId ? { expectedCharacterId } : {}),
+          },
           { destination: "ALL" },
         )
         .catch(() => finish("Не удалось отправить запрос ведущему."))

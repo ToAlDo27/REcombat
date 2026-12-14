@@ -111,6 +111,52 @@ a {
 .roster-list {
   gap: 10px;
 }
+.roster-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 0 10px 12px;
+}
+.roster-selection label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  cursor: pointer;
+  min-height: 30px;
+}
+.roster-selection input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--gold);
+  margin: 0;
+}
+.roster-selection label span {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.roster-selection > button {
+  min-height: 30px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.roster-selection > button:enabled {
+  color: #ffcec0;
+  border-color: #83544b;
+  background: #3b2b28;
+}
+.roster-selection .confirm {
+  flex: 1 0 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.roster-selection .confirm span {
+  flex: 1 1 175px;
+}
 .combatant {
   background: var(--panel);
   border-radius: 8px;
@@ -452,6 +498,71 @@ footer a {
   color: #b1b1aa;
   font-size: 11px;
 }
+.open-character-sheet {
+  display: inline;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 0;
+  color: #e6d4ae;
+  white-space: nowrap;
+}
+.open-character-sheet:hover {
+  text-decoration: underline;
+  background: transparent;
+}
+.character-sheet {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.character-sheet header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.character-sheet header > div {
+  min-width: 0;
+  flex: 1;
+}
+.character-sheet header strong {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 15px;
+}
+.character-sheet header span,
+.character-sheet header a {
+  font-size: 12px;
+}
+.character-sheet header span {
+  color: var(--muted);
+}
+.character-sheet header a {
+  max-width: 38%;
+}
+.character-sheet header button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 19px;
+}
+.character-sheet iframe {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: none;
+}
+.character-sheet p {
+  margin: 20px;
+}
 .target-toggle {
   padding-top: 3px;
 }
@@ -613,7 +724,7 @@ footer a {
   .stats .initiative-stat > span,
   .stats .hp-stat > span,
   .stats .ac-stat > span {
-    min-height: 32px;
+    min-height: 16px;
   }
   .input-action button {
     padding: 0 4px;

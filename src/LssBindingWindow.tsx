@@ -35,6 +35,7 @@ export function LssBindingWindow({
     : undefined
   const currentId = profile?.lss?.characterId.toLowerCase()
   const byCharacter = new Map(snapshot.combatants.map(row => [sheetId(row), row]))
+  const local = new Set(snapshot.combatants.map(row => row.localLssId))
   const configured = gm && approvedMapLinks(snapshot, OBR.room.id, gm.id)
   const saved = snapshot.combatants
     .filter(
@@ -51,6 +52,7 @@ export function LssBindingWindow({
       row.name.toLocaleLowerCase().includes(filter) || row.characterId.includes(filter),
   )
   const attached = (id: string) => {
+    if (local.has(id)) return true
     if (configured?.get(id)?.some(other => other !== tokenId)) return true
     const row = byCharacter.get(id)
     return (
@@ -167,12 +169,24 @@ export function LssBindingWindow({
                         <small>ID · {characterId.slice(-6)}</small>
                       </span>
                       <small>
-                        {busy ? "Уже привязан" : row ? "В REcombat" : "В комнате"}
+                        {local.has(characterId)
+                          ? "Локальный"
+                          : busy
+                            ? "Уже привязан"
+                            : row
+                              ? "В REcombat"
+                              : "В комнате"}
                       </small>
                     </label>
                   )
                 })}
               </fieldset>
+              {matches.some(row => local.has(row.characterId)) && (
+                <p>
+                  Для локальной карточки выберите «Снова связать» в разделе Long Story
+                  Short.
+                </p>
+              )}
             </>
           )}
           {error && (

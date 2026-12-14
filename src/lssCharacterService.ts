@@ -20,6 +20,7 @@ import {
   type LssPendingCommand,
 } from "./lssPending"
 import { LssContinuity } from "./lssContinuity"
+import { createLssAutomation, LSS_AUTOMATION_CHANGED } from "./lssAutomation"
 import type { CombatStore } from "./store"
 
 type LeaderLock = (
@@ -64,14 +65,36 @@ export function startLssCharacterService(
   options: { fetcher?: typeof fetch; leader?: LeaderLock } = {},
 ): () => void {
   const cached = new Map<string, unknown>()
+  // Only ids previously seen in this GM's authenticated LSS room, never names or sheet data.
+  let members = new Set<string>()
+  let present: Set<string> | null = null
+  const automation = createLssAutomation(store)
   const approved = (tokenId: string, characterId: string) => {
-    const actor = store.getSnapshot().actor
+    const current = store.getSnapshot()
+    const actor = current.actor
     return (
       actor?.role === "GM" &&
+      state === "connected" &&
+      !current.removedTokenIds.includes(tokenId) &&
+      (present
+        ? present.has(characterId)
+        : !current.combatants.some(
+            row => sheetId(row) === characterId && row.lss?.paused,
+          )) &&
       isLssBindingApproved(OBR.room.id, actor.id, tokenId, characterId)
     )
   }
   const applySnapshot = createCharacterSnapshotApplier(store, approved)
+  // GET after a receipt and SSE can arrive out of order. Remember the latest
+  // confirmed state for subsequent token placements, including sheet actions.
+  const rememberSnapshot = (value: unknown) => {
+    const parsed = parseCharacterSnapshot(value)
+    if (parsed.status !== "current") return false
+    const previous = parseCharacterSnapshot(cached.get(parsed.characterId))
+    if (previous.status === "current" && previous.version > parsed.version) return false
+    cached.set(parsed.characterId, value)
+    return true
+  }
   let controller: AbortController | undefined
   let activeVault: LssSessionVault | undefined
   let continuity: LssContinuity | undefined
@@ -82,6 +105,8 @@ export function startLssCharacterService(
   let disposed = false
   let state: "connected" | "connecting" | "offline" = "offline"
   let stateMessage = ""
+  const syncAutomation = () =>
+    automation.sync(state === "connected" ? activeVault : undefined, roster, members)
   const journal = () => {
     const vault = activeVault
     const session = vault?.read()
@@ -125,12 +150,17 @@ export function startLssCharacterService(
     state = next
     stateMessage = message
     if (changed) {
-      if (state !== "connected") roster = null
+      if (state !== "connected") {
+        roster = null
+        present = null
+      }
+      void syncAutomation()
       announceRoster()
     }
     announce()
   }
   const stop = () => {
+    automation.stop()
     fetchMissing = undefined
     continuity?.disconnected()
     controller?.abort()
@@ -138,6 +168,8 @@ export function startLssCharacterService(
     activeVault = undefined
     activeKey = ""
     continuity = undefined
+    members = new Set()
+    present = null
     roster = null
     announceRoster()
     cached.clear()
@@ -152,7 +184,7 @@ export function startLssCharacterService(
       current.sceneKey,
       current.combatants
         .filter(c => isLssParticipant(c) && lssTarget(c, current.items) === c.id)
-        .map(c => [c.id, approved(c.id, sheetId(c)!)]),
+        .map(c => [c.id, c.lss?.paused, approved(c.id, sheetId(c)!)]),
       current.items.map(item => {
         const combatant = current.combatants.find(row => row.tokenId === item.id)
         const link =
@@ -175,6 +207,16 @@ export function startLssCharacterService(
       )
   }
   const run = async (vault: LssSessionVault, signal: AbortSignal) => {
+    const membershipKey = vault.key + "/members/v1/" + vault.read()?.roomId
+    try {
+      const saved = JSON.parse(localStorage.getItem(membershipKey) ?? "[]")
+      if (Array.isArray(saved))
+        members = new Set(
+          saved.filter(id => typeof id === "string" && /^[a-f\d]{24}$/u.test(id)),
+        )
+    } catch {
+      /* Without storage we can still track this connection. */
+    }
     let failedAuth = false
     let lastReconcile = 0
     while (!signal.aborted) {
@@ -210,8 +252,8 @@ export function startLssCharacterService(
         )
         cached.clear()
         signature = ""
-        // A roster contains names only. Allow the initial SSE snapshots to arrive
-        // first, then fetch any explicitly imported sheets still missing data.
+        // A roster contains names only. Give SSE snapshots time to arrive before
+        // requesting any missing data for imported sheets.
         const reading = new Set<string>()
         const needsSnapshot = (id: string) => {
           const current = store.getSnapshot()
@@ -223,8 +265,8 @@ export function startLssCharacterService(
             roster?.some(entry => entry.characterId === id) &&
             current.combatants.some(
               row =>
-                isLssParticipant(row) &&
                 sheetId(row) === id &&
+                !!lssTarget(row, current.items) &&
                 approved(lssTarget(row, current.items)!, id),
             )
           )
@@ -241,8 +283,7 @@ export function startLssCharacterService(
               status("connected", "Ждём актуальные показатели из листа LSS.")
               return
             }
-            cached.set(id, value)
-            await applySnapshot(value)
+            if (rememberSnapshot(value)) await applySnapshot(value)
           } catch {
             if (needsSnapshot(id))
               status(
@@ -281,19 +322,38 @@ export function startLssCharacterService(
             if (parsed) {
               roster = parsed
               const ids = new Set(parsed.map(entry => entry.characterId))
+              present = ids
+              members = new Set(
+                [...Array.from(members).filter(id => !ids.has(id)), ...ids].slice(-2000),
+              )
+              try {
+                localStorage.setItem(membershipKey, JSON.stringify([...members]))
+              } catch {
+                /* Keep this connection's in-memory membership. */
+              }
               for (const id of cached.keys()) if (!ids.has(id)) cached.delete(id)
               announceRoster()
+              // Preserve event order when an initiative roll immediately follows a join.
+              await syncAutomation()
+              if (signal.aborted || stream.signal.aborted) return
+              syncCached()
               fetchMissing?.()
             } else {
               roster = null
+              void syncAutomation()
               announceRoster()
               status("connected", "Не удалось прочитать список персонажей LSS.")
             }
           } else if (event.type === "character") {
             const parsed = parseCharacterSnapshot(event.data)
             if (parsed.status === "current") {
-              cached.set(parsed.characterId, event.data)
-              await applySnapshot(event.data)
+              if (present && !present.has(parsed.characterId)) {
+                // A new sheet can arrive just ahead of its first roster. Never
+                // cache delayed events for a sheet already known to have left.
+                if (!members.has(parsed.characterId)) rememberSnapshot(event.data)
+                return
+              }
+              if (rememberSnapshot(event.data)) await applySnapshot(event.data)
             } else if (parsed.status === "stale" || parsed.status === "missing") {
               status(
                 "connected",
@@ -302,7 +362,7 @@ export function startLssCharacterService(
             } else status("connected", "Данные LSS не подходят для показателей токена.")
           } else if (event.type === "roll") {
             const roll = parseCharacterInitiativeEvent(event.data)
-            if (roll)
+            if (roll && (!present || present.has(roll.characterId)))
               await applyLinkedInitiative(
                 store,
                 roll.characterId,
@@ -386,6 +446,7 @@ export function startLssCharacterService(
         })
       }
     }
+    void syncAutomation()
     syncCached()
   }
   const receive = (event: { connectionId: string; data: unknown }) => {
@@ -438,7 +499,17 @@ export function startLssCharacterService(
       return value.actions.includes(action)
     },
     approved,
-    applySnapshot,
+    applySnapshot: async value => {
+      const parsed = parseCharacterSnapshot(value)
+      if (
+        state !== "connected" ||
+        parsed.status !== "current" ||
+        (present && !present.has(parsed.characterId)) ||
+        !rememberSnapshot(value)
+      )
+        return 0
+      return applySnapshot(value)
+    },
     journal,
     report: message => {
       void OBR.notification.show(message, "WARNING").catch(() => undefined)
@@ -456,6 +527,7 @@ export function startLssCharacterService(
     },
   })
   window.addEventListener("storage", check)
+  window.addEventListener(LSS_AUTOMATION_CHANGED, check)
   window.addEventListener(LSS_BINDING_CHANGED, check)
   window.addEventListener(LSS_PENDING_CHANGED, announce)
   check()
@@ -465,6 +537,7 @@ export function startLssCharacterService(
     unbroadcast()
     commands.stop()
     window.removeEventListener("storage", check)
+    window.removeEventListener(LSS_AUTOMATION_CHANGED, check)
     window.removeEventListener(LSS_BINDING_CHANGED, check)
     window.removeEventListener(LSS_PENDING_CHANGED, announce)
     stop()

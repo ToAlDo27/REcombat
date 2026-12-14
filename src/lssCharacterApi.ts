@@ -1,4 +1,5 @@
-import type { TokenProfilePatch } from "./types"
+import type { LssStatus, TokenProfilePatch } from "./types"
+import { readSheetStatuses, validLevel } from "./lssConditions"
 
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value)
@@ -40,6 +41,9 @@ export type CharacterSnapshotResult =
       status: "current"
       characterId: string
       version: number
+      initiativeBonus?: number
+      statuses?: LssStatus[]
+      exhaustion?: number
       patch: Pick<TokenProfilePatch, "hp" | "maxHp" | "tempHp" | "ac">
       unavailable?: ("hp" | "tempHp" | "ac")[]
     }
@@ -64,6 +68,9 @@ export function parseCharacterSnapshot(value: unknown): CharacterSnapshotResult 
   const hp = object(value.snapshot.hp) ? value.snapshot.hp : {}
   const { current, max, temp } = hp
   const ac = value.snapshot.ac
+  const bonus = value.snapshot.initiative
+  const statuses = readSheetStatuses(value.snapshot.statuses)
+  const exhaustion = value.snapshot.exhaustion
   if (!Number.isFinite(version)) return { status: "invalid" }
   const patch: Pick<TokenProfilePatch, "hp" | "maxHp" | "tempHp" | "ac"> = {}
   const unavailable: ("hp" | "tempHp" | "ac")[] = []
@@ -79,6 +86,11 @@ export function parseCharacterSnapshot(value: unknown): CharacterSnapshotResult 
     status: "current",
     characterId: value.characterId.toLowerCase(),
     version,
+    ...(statuses ? { statuses } : {}),
+    ...(validLevel(exhaustion) ? { exhaustion } : {}),
+    ...(bounded(bonus, -10000, 10000) && Number.isInteger(bonus)
+      ? { initiativeBonus: bonus }
+      : {}),
     patch,
     ...(unavailable.length ? { unavailable } : {}),
   }
@@ -101,6 +113,11 @@ export function initiativeFromCharacterReceipt(
   )
     return null
   const total = value.roll.record.total
+  if (
+    value.roll.record.visibility !== undefined &&
+    value.roll.record.visibility !== "all"
+  )
+    return null
   return bounded(total, -1_000_000, 1_000_000) && Number.isInteger(total) ? total : null
 }
 

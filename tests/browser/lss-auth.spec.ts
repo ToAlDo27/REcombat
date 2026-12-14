@@ -101,6 +101,10 @@ test("an embedded tracker completes PKCE through the registered callback and rec
   await page.goto("https://table.example/")
   const frame = page.frameLocator('iframe[title="REcombat"]')
   await frame.locator(".lss-connection summary").click()
+  const automatic = frame.getByRole("checkbox", { name: /Автоматически добавлять/ })
+  const sharing = frame.getByRole("checkbox", { name: /Показывать код игрокам/ })
+  await expect(automatic).toBeChecked()
+  await expect(sharing).toBeChecked()
   const start = async (name: string) => {
     const opened = context.waitForEvent("page")
     await frame.getByRole("button", { name, exact: true }).click()
@@ -131,6 +135,8 @@ test("an embedded tracker completes PKCE through the registered callback and rec
   await page.reload()
   await frame.locator(".lss-connection summary").click()
   await expect(frame.getByText("ABC123")).toBeVisible()
+  await expect(automatic).toBeChecked()
+  await expect(sharing).toBeChecked()
   const retry = await start("Подключить заново")
   expect(authorization!.searchParams.get("room_id")).toBe(roomId)
   const denied = new URL(redirect)
@@ -151,7 +157,8 @@ test("the narrow panel explains an unregistered origin before asking for consent
   await page.setViewportSize({ width: 320, height: 900 })
   await page.goto("/?client=GM&role=GM")
   await page.locator(".lss-connection summary").click()
-  await expect(page.locator(".lss-connection input")).toHaveCount(0)
+  await expect(page.locator(".lss-connection input:not([type=checkbox])")).toHaveCount(0)
+  await expect(page.locator(".lss-connection input[type=checkbox]")).toHaveCount(2)
   await page.getByRole("button", { name: "Подключить LSS" }).click()
   await expect(page.getByRole("alert")).toContainText(
     "С этого адреса подключить LSS нельзя",

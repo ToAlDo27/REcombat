@@ -138,6 +138,7 @@ export function startLssInventory(store: CombatStore) {
     )
     if (
       !participant ||
+      participant.lss?.paused ||
       !isLssBindingApproved(OBR.room.id, gmId, participant.id, id) ||
       current.combatants.some(row => row.tokenId === item.id) ||
       (participant.tokenId &&
