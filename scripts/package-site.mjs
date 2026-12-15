@@ -50,7 +50,7 @@ writeFileSync(
 )
 writeFileSync(
   "dist/SOURCE.txt",
-  `REcombat by ToAlDo27\nSource code: https://github.com/ToAlDo27/REcombat\nRevision: ${revision}\nLicense: MIT (LICENSE.txt)\nThanks to Clash! for ideas that shaped the combat workflow. https://extensions.owlbear.rodeo/clash\n`,
+  `REcombat by ToAlDo27\nSource code: https://github.com/ToAlDo27/REcombat\nRevision: ${revision}\nLicense: MIT (LICENSE.txt)\nThanks to Clash! for ideas that shaped the combat workflow. https://extensions.owlbear.rodeo/clash\nThanks to the Long Story Short (LSS) team for access to the Character API and help with the integration. https://longstoryshort.app/\n`,
 )
 
 // Distribute compiled pages only. The downloaded manifest targets the root of

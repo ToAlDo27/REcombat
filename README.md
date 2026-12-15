@@ -144,9 +144,11 @@ npm run test:package
 
 </details>
 
-## Благодарность
+## Благодарности
 
 Спасибо команде Battle-System за [Clash!](https://extensions.owlbear.rodeo/clash). Из него мы взяли ключевые идеи и решения для добавления токенов и управления очередью ходов.
+
+Спасибо команде [Long Story Short (LSS)](https://longstoryshort.app/) за доступ к [API персонажа](https://longstoryshort.app/doc/developers/character-api/) и помощь с интеграцией. Благодаря вам игроки могут бросать инициативу прямо в листе, а ведущий видит результат в REcombat.
 
 ---
 

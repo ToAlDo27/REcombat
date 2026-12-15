@@ -1,5 +1,13 @@
 # История REcombat
 
+## 0.8.1 — 15 декабря 2026
+
+- В руководствах и готовых сборках поблагодарили команду [Long Story Short](https://longstoryshort.app/) за доступ к API персонажа и помощь с интеграцией.
+
+### English
+
+- Both guides and downloadable builds now thank the [Long Story Short](https://longstoryshort.app/) team for Character API access and integration support.
+
 ## 0.8.0 — 15 декабря 2026
 
 - Появилась отдельная установка на английском языке. Переведены трекер, действия на карте, карточки, состояния, звуки, уведомления и подключение LSS. Ключи и формат данных сцены сохранены.

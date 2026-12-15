@@ -144,9 +144,11 @@ The browser tests simulate Owlbear and LSS. Package tests use the bundled SDK an
 
 </details>
 
-## Acknowledgment
+## Acknowledgments
 
 Thank you to Battle-System for [Clash!](https://extensions.owlbear.rodeo/clash). Its approach to adding tokens and managing turn order shaped key design decisions in REcombat.
+
+Thank you to the [Long Story Short (LSS)](https://longstoryshort.app/) team for access to the [Character API](https://longstoryshort.app/doc/developers/character-api/) and for helping us connect the two tools. Thanks to you, players can roll initiative on their character sheets and the GM can see the results in REcombat.
 
 ---
 
