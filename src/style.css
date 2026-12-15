@@ -1155,3 +1155,27 @@ footer a {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
+
+.edition-links {
+  display: flex;
+  gap: 20px;
+  margin: 20px 0;
+  font-size: 14px;
+}
+.edition-links a, .edition-download {
+  color: #e9d8b8;
+  text-underline-offset: 4px;
+}
+.edition-links [aria-current] {
+  color: #faf9f5;
+  font-weight: 700;
+  text-decoration: none;
+}
+.edition-download {
+  display: inline-block;
+  font-size: 14px;
+  margin-bottom: 22px;
+}
+.landing .manifest-link {
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { parseInput } from "./clashScene"
+import { parseDamage } from "./combatInput"
 
 export function DamageForm({
   markedCount,
@@ -22,7 +22,7 @@ export function DamageForm({
     setError("")
     setMessage("")
     try {
-      const value = parseInput("damage", amount)
+      const value = parseDamage(amount)
       const count = await onApply(value, fromMap)
       setAmount("")
       setMessage("Применён урон " + value + ". Целей: " + count + ".")

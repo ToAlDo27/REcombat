@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { test } from "node:test"
 import { chromium, expect } from "@playwright/test"
+import { strFromU8, unzipSync } from "fflate"
 
 const origin = "http://127.0.0.1:4896"
 const root = path.resolve("dist")
@@ -66,7 +67,7 @@ async function room(page, manifest, item) {
   const ref =
     "?obrref=" + encodeURIComponent(Buffer.from(origin + " test-room").toString("base64"))
   const html =
-    '<script>onmessage = async ({data, source, origin}) => { if (!data?.nonce) return; try { const reply = await window.sdkReply(data); source.postMessage({id: data.id + "_RESPONSE" + data.nonce, data: reply}, origin) } catch (e) { source.postMessage({id: data.id + "_ERROR" + data.nonce, data: e.message}, origin) } }</script>' +
+    '<script>onmessage = async ({data, source, origin}) => { if (!source || !data?.nonce) return; try { const reply = await window.sdkReply(data); source.postMessage({id: data.id + "_RESPONSE" + data.nonce, data: reply}, origin) } catch (e) { source.postMessage({id: data.id + "_ERROR" + data.nonce, data: e.message}, origin) } }</script>' +
     [
       ["action", manifest.action.popover],
       ["background", manifest.background_url],
@@ -106,7 +107,11 @@ async function room(page, manifest, item) {
     if (url.pathname === "/test-room")
       return route.fulfill({ contentType: "text/html", body: html })
     if (!url.pathname.startsWith(base)) return route.abort()
-    const file = path.resolve(root, url.pathname.slice(base.length) || "index.html")
+    const relative = url.pathname.slice(base.length)
+    const file = path.resolve(
+      root,
+      url.pathname.endsWith("/") ? relative + "index.html" : relative,
+    )
     if (!file.startsWith(root + path.sep)) return route.abort()
     return route.fulfill({ path: file })
   })
@@ -427,3 +432,165 @@ for (const clash of [false, true]) {
     },
   )
 }
+
+test("English package edits HP, shows conditions, and reopens its data in Russian", async t => {
+  const en = JSON.parse(await readFile(path.join(root, "en/manifest.json"), "utf8"))
+  assert.equal(en.version, primary.version)
+  assert.equal(en.action.popover, base + "en/")
+  assert.equal(en.background_url, base + "en/background.html")
+  const browser = await chromium.launch({
+    executablePath:
+      process.env.PLAYWRIGHT_CHROME_PATH ?? (existsSync(chrome) ? chrome : undefined),
+  })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1024, height: 980 } })
+  page.setDefaultTimeout(7500)
+  const item = { ...token(), name: "Rowan" }
+  const state = await room(page, en, item)
+  const panel = page.frameLocator('[name="action"]')
+  const field = name => panel.getByLabel(name + " Rowan", { exact: true })
+  const edit = async (label, n) => {
+    await field(label).fill(n)
+    await field(label).press("Enter")
+  }
+  await panel.getByRole("button", { name: /Selected tokens/ }).click()
+  await expect(field("HP")).toHaveValue("10")
+  await edit("Initiative", "18")
+  await panel.getByRole("button", { name: /Start combat/ }).click()
+  await panel.getByLabel("Settings for Rowan", { exact: true }).click()
+  await edit("Temporary HP", "4")
+  await edit("HP", "-7")
+  await expect(field("HP")).toHaveValue("7")
+  await expect(field("Temporary HP")).toHaveValue("0")
+  await expect.poll(() => item.metadata[profile]?.hp).toBe(7)
+  const action = page.locator('[name="action"]')
+  for (const w of [320, 400, 520]) {
+    await action.evaluate((el, width) => {
+      el.width = width
+      el.height = "720"
+    }, String(w))
+    const rects = await panel
+      .locator("body")
+      .evaluate(el => [el.scrollWidth, el.clientWidth])
+    assert.ok(rects[0] <= rects[1] + 1, "English layout overflows at " + w + " px")
+  }
+  await panel.getByRole("button", { name: "Conditions", exact: true }).click()
+  const modal = page.frameLocator('[name="conditions-modal"]')
+  await modal.getByRole("button", { name: "Poisoned", exact: true }).click()
+  await modal.getByRole("button", { name: "Add condition" }).click()
+  await expect
+    .poll(() =>
+      [...state.local.values()].some(i => i.name.endsWith("condition-icon-poisoned")),
+    )
+    .toBe(true)
+  await modal.getByRole("button", { name: "Close conditions" }).click()
+  await expect(panel.locator("body")).not.toContainText(/[а-яё]/iu)
+  // Reopen the same scene under the original Russian manifest.
+  await page.evaluate(m => {
+    for (const [name, url] of [
+      ["action", m.action.popover],
+      ["background", m.background_url],
+    ]) {
+      const f = document.querySelector('[name="' + name + '"]')
+      f.src = url + new URL(f.src).search
+    }
+  }, primary)
+  await expect(field("ХП")).toHaveValue("7")
+  await expect(field("Инициатива")).toHaveValue("18")
+  await expect(panel.getByRole("button", { name: /Состояния.*1/ })).toBeVisible()
+  assert.equal(item.metadata[profile].hp, 7)
+  assert.deepEqual(state.errors, [])
+})
+
+for (const lang of ["ru", "en"]) {
+  test(
+    "Compiled " + lang + " download contains all pages and bundled assets",
+    async () => {
+      const archive = unzipSync(
+        await readFile(
+          path.join(root, "downloads", "REcombat-" + lang.toUpperCase() + ".zip"),
+        ),
+      )
+      const manifest = JSON.parse(strFromU8(archive["manifest.json"]))
+      assert.equal(manifest.action.popover, "/")
+      assert.equal(manifest.version, primary.version)
+      assert.equal(manifest.background_url, "/background.html")
+      for (const asset of [
+        manifest.icon.slice(1),
+        manifest.action.icon.slice(1),
+        "conditions-inspect.svg",
+        "SOURCE.txt",
+        "THIRD_PARTY_LICENSES.txt",
+        "LICENSE.txt",
+        "SOUND_SOURCES.txt",
+      ]) {
+        assert.ok(archive[asset]?.length, asset)
+      }
+      for (const page of [
+        "index",
+        "background",
+        "audio",
+        "token",
+        "conditions",
+        "round",
+        "lss-callback",
+      ]) {
+        const html = strFromU8(archive[page + ".html"])
+        assert.ok(html.includes('lang="' + lang + '"'), page)
+        for (const [, asset] of html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/gu))
+          assert.ok(archive[asset]?.length, asset)
+      }
+      for (const [name, bytes] of Object.entries(archive)) {
+        assert.doesNotMatch(name, /clash|\.(?:tsx?|map|zip)$/iu)
+        if (!name.endsWith(".js")) continue
+        for (const [, asset] of strFromU8(bytes).matchAll(
+          /["'](?:\.\/)?(?:assets\/)?([\w-]+-[a-f\d]{8}\.(?:js|css|mp3))["']/gu,
+        ))
+          assert.ok(archive["assets/" + asset]?.length, asset)
+      }
+    },
+  )
+}
+
+test("Install pages use their own manifests, downloads and the shared LSS callback", async t => {
+  const browser = await chromium.launch({
+    executablePath:
+      process.env.PLAYWRIGHT_CHROME_PATH ?? (existsSync(chrome) ? chrome : undefined),
+  })
+  t.after(() => browser.close())
+  const ctx = await browser.newContext()
+  const site = "https://toaldo27.github.io/REcombat/"
+  await ctx.route("**/*", route => {
+    const url = route.request().url()
+    if (!url.startsWith(site)) return route.abort()
+    const file = url.slice(site.length).split("?")[0]
+    return route.fulfill({
+      path: path.join(root, file.endsWith("/") || !file ? file + "index.html" : file),
+    })
+  })
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(6000)
+  for (const lang of ["en", "ru"]) {
+    const link = site + (lang === "en" ? "en/" : "")
+    await page.goto(link)
+    await expect(page.locator("html")).toHaveAttribute("lang", lang)
+    await expect(page.locator(".manifest-link")).toHaveAttribute(
+      "href",
+      link + "manifest.json",
+    )
+    await expect(page.locator(".edition-download")).toHaveAttribute(
+      "href",
+      site + "downloads/REcombat-" + lang.toUpperCase() + ".zip",
+    )
+    const waiting = page.waitForEvent("popup")
+    await page.evaluate(url => {
+      window.open(url, "_blank")
+    }, site + "lss-callback.html")
+    const callback = await waiting
+    await expect(callback.locator("html")).toHaveAttribute("lang", lang)
+    await expect(callback.locator("#status")).toContainText(
+      lang === "en" ? "callback is ready" : "возврата LSS готова",
+    )
+    await callback.close()
+  }
+})

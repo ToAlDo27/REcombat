@@ -1,4 +1,11 @@
-import { copyFileSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { zipSync, strToU8 } from "fflate"
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs"
 import { execFileSync } from "node:child_process"
 let revision = "development"
 try {
@@ -13,6 +20,7 @@ copyFileSync("LICENSE", "dist/LICENSE.txt")
 copyFileSync("src/assets/SOURCES.txt", "dist/SOUND_SOURCES.txt")
 const dependencies = [
   "@owlbear-rodeo/sdk",
+  "@longstoryshort/vtt-sdk",
   "events",
   "immer",
   "js-base64",
@@ -42,5 +50,42 @@ writeFileSync(
 )
 writeFileSync(
   "dist/SOURCE.txt",
-  `REcombat by ToAlDo27\nSource code: https://github.com/ToAlDo27/REcombat\nRevision: ${revision}\nLicense: MIT (LICENSE.txt)\nIndependent combat tracker; inspired by CLASH for Owlbear Rodeo.\n`,
+  `REcombat by ToAlDo27\nSource code: https://github.com/ToAlDo27/REcombat\nRevision: ${revision}\nLicense: MIT (LICENSE.txt)\nThanks to Clash! for ideas that shaped the combat workflow. https://extensions.owlbear.rodeo/clash\n`,
 )
+
+// Distribute compiled pages only. The downloaded manifest targets the root of
+// an HTTPS server, while the two published manifests retain their Pages paths.
+const notices = [
+  "LICENSE.txt",
+  "SOURCE.txt",
+  "SOUND_SOURCES.txt",
+  "THIRD_PARTY_LICENSES.txt",
+]
+mkdirSync("dist/downloads", { recursive: true })
+for (const [language, dir] of [
+  ["RU", "dist"],
+  ["EN", "dist/en"],
+]) {
+  if (language === "EN")
+    for (const name of notices) copyFileSync("dist/" + name, dir + "/" + name)
+  const manifest = JSON.parse(readFileSync(dir + "/manifest.json", "utf8"))
+  manifest.icon = "/icon.svg"
+  manifest.action.icon = "/action.svg"
+  manifest.action.popover = "/"
+  manifest.background_url = "/background.html"
+  const files = { "manifest.json": strToU8(JSON.stringify(manifest, null, 2) + "\n") }
+  for (const name of [
+    ...notices,
+    ...readdirSync(dir).filter(
+      name => /\.(?:html|svg)$/u.test(name) && !name.startsWith("clash"),
+    ),
+    ...readdirSync(dir + "/assets")
+      .filter(name => !name.startsWith("clash"))
+      .map(name => "assets/" + name),
+  ])
+    files[name] = readFileSync(dir + "/" + name)
+  writeFileSync(
+    "dist/downloads/REcombat-" + language + ".zip",
+    zipSync(files, { level: 6 }),
+  )
+}

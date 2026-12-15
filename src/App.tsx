@@ -35,6 +35,8 @@ function Source() {
 }
 
 function Landing() {
+  const english = document.documentElement.lang === "en"
+  const site = "https://toaldo27.github.io/REcombat/"
   const [copied, setCopied] = useState(false)
   return (
     <main className="landing">
@@ -46,10 +48,14 @@ function Landing() {
         </div>
         <span className="tag">{pkg.version}</span>
       </header>
+      <nav className="edition-links" aria-label="RU / EN">
+        <a href={site} hrefLang="ru" lang="ru" aria-current={!english ? "page" : undefined}>Русский</a>
+        <a href={site + "en/"} hrefLang="en" lang="en" aria-current={english ? "page" : undefined}>English</a>
+      </nav>
       <section className="install">
         <h2>Добавить в Owlbear Rodeo</h2>
         <p>
-          Откройте комнату → Extras → Extensions → Add Extension. Вставьте эту ссылку:
+          В комнате откройте Extras → Extensions. Нажмите «+» справа от поиска и вставьте ссылку в Install Link.
         </p>
         <a className="manifest-link" href={manifestUrl}>
           {manifestUrl}
@@ -66,10 +72,14 @@ function Landing() {
           {copied ? "Ссылка скопирована ✓" : "Скопировать ссылку установки"}
         </button>
         <small>
-          Откройте сцену и нажмите на значок REcombat. Для звука каждый игрок включает его
-          у себя.
+          Нажмите ADD и включите REcombat в My Extensions. Откройте сцену и нажмите на скрещённые мечи слева вверху.
         </small>
       </section>
+      {location.origin === new URL(site).origin && (
+        <a className="edition-download" href={site + "downloads/REcombat-" + (english ? "EN" : "RU") + ".zip"} download>
+          Скачать готовую сборку для своего сервера (ZIP)
+        </a>
+      )}
       <Source />
     </main>
   )

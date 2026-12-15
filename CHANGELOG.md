@@ -1,5 +1,17 @@
 # История REcombat
 
+## 0.8.0 — 15 декабря 2026
+
+- Появилась отдельная установка на английском языке. Переведены трекер, действия на карте, карточки, состояния, звуки, уведомления и подключение LSS. Ключи и формат данных сцены сохранены.
+- Добавлены иллюстрированные руководства и готовые ZIP-сборки на двух языках. На странице установки есть выбор языка и инструкция для текущего меню Owlbear.
+- Проверка числа в форме урона вынесена в общий модуль.
+
+### English
+
+- Install the English edition with its own manifest. Both editions use the same scene journal and token data.
+- The tracker, map actions, sheets, conditions, audio controls, notifications and LSS connection screens are available in English.
+- Added illustrated guides and compiled ZIP downloads for both editions. The damage form now uses a shared input validator.
+
 ## 0.7.2 — 15 декабря 2026
 
 - При подключении к LSS REcombat передаёт короткое название вида `Recombat-A18CD2`. Для связи с комнатой сохраняются полные идентификаторы Owlbear и LSS.

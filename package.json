@@ -1,6 +1,6 @@
 {
   "name": "recombat",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "author": {
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && vite build --mode english",
     "package": "npm run build && node scripts/package-site.mjs",
     "build:bridge": "tsc -p browser-bridge/tsconfig.json && node scripts/package-browser-bridge.mjs",
     "test:bridge": "playwright test --config browser-bridge/playwright.config.ts",

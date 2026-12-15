@@ -1,9 +1,10 @@
 import OBR, { type Item, type Metadata, type Player } from "@owlbear-rodeo/sdk"
+import { MAX_HP, parseDamage } from "./combatInput"
 
 // Interoperability with the published Clash! 3.00 item/scene/room data.
 const prefix = "com.battle-system.clash/"
 export const onList = prefix + "clash"
-export const MAX_HP = 1_000_000
+export { MAX_HP } from "./combatInput"
 export const fields = ["initiative", "hp", "maxHp", "ac", "tempHp"] as const
 export type Field = (typeof fields)[number]
 export const keys = {
@@ -215,22 +216,21 @@ export interface Edit {
   value: number
 }
 export function parseInput(field: Edit["field"], raw: string) {
+  if (field === "damage") return parseDamage(raw)
   const n = Number(raw.trim())
   if (
     !raw.trim() ||
     !Number.isSafeInteger(n) ||
-    Math.abs(n) > (field === "damage" ? 2 * MAX_HP : MAX_HP) ||
+    Math.abs(n) > MAX_HP ||
     (field === "ac" && (n < 0 || n > 40)) ||
     ((field === "hp" || field === "tempHp") && n < 0) ||
-    ((field === "damage" || field === "heal") && n < 1) ||
+    (field === "heal" && n < 1) ||
     (field === "maxHp" && n < 1)
   )
     throw new Error(
       field === "heal"
         ? "Введите целое лечение от 1 до 1 000 000."
-        : field === "damage"
-          ? "Введите целый урон от 1 до 2 000 000."
-          : field === "ac"
+        : field === "ac"
             ? "Введите целое КЗ от 0 до 40."
             : "Проверьте значение поля «" + titles[field] + "».",
     )
