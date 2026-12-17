@@ -3,10 +3,12 @@
 ## 0.8.2 — 17 декабря 2026
 
 - Кнопки «Предыдущий», «Следующий ход» и «Завершить» остаются на своих местах при смене участника и раунда. Длинное имя можно прочитать целиком при наведении.
+- При ширине панели до 360 пикселей кнопка «Предыдущий» подписана «Назад».
 
 ### English
 
 - Previous, Next turn and End stay in the same positions across turns and rounds. Hover over a shortened name to see it in full.
+- At panel widths of 360 pixels or less, Previous is labeled Back.
 
 ## 0.8.1 — 15 декабря 2026
 

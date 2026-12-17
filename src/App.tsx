@@ -798,7 +798,8 @@ function Combat() {
                     title="Предыдущий ход"
                     onClick={() => perform(store.advance(-1))}
                   >
-                    Предыдущий
+                    <span className="back-long">Предыдущий</span>
+                    <span className="back-short">Назад</span>
                   </button>
                   <button
                     className="primary"

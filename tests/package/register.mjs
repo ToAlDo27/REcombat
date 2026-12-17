@@ -546,7 +546,7 @@ for (const lang of ["ru", "en"]) {
     await expect(title).toHaveText(names[0])
     await expect(controls).toHaveCount(3)
     const positions = () => Promise.all([0, 1, 2].map(i => controls.nth(i).boundingBox()))
-    for (const width of [520, 400, 320, 640]) {
+    for (const width of [520, 400, 361, 320, 300, 640]) {
       await frame.evaluate((el, w) => {
         el.width = String(w)
         el.height = "680"
