@@ -1,5 +1,13 @@
 # История REcombat
 
+## 0.8.2 — 17 декабря 2026
+
+- Кнопки «Предыдущий», «Следующий ход» и «Завершить» остаются на своих местах при смене участника и раунда. Длинное имя можно прочитать целиком при наведении.
+
+### English
+
+- Previous, Next turn and End stay in the same positions across turns and rounds. Hover over a shortened name to see it in full.
+
 ## 0.8.1 — 15 декабря 2026
 
 - В руководствах и готовых сборках поблагодарили команду [Long Story Short](https://longstoryshort.app/) за доступ к API персонажа и помощь с интеграцией.

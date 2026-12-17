@@ -75,8 +75,56 @@ a {
   letter-spacing: 0.04em;
   margin-bottom: 4px;
 }
-.turn-controls {
-  flex-wrap: wrap;
+/* Keep the click targets independent of the current combatant's name. */
+.turn-panel.running {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+}
+.running .turn-summary {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+.running .eyebrow {
+  flex: none;
+  margin: 0;
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.running .turn-summary h1 {
+  min-width: 0;
+  font-size: 20px;
+  line-height: 26px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.running .turn-controls {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  gap: clamp(4px, 1.5vw, 8px);
+}
+.running .turn-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 2px;
+  font-size: clamp(11px, 3.2vw, 13px);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+@media (max-width: 380px) {
+  .running .turn-controls .primary span {
+    display: none;
+  }
 }
 .primary {
   background: #d7c8a9;
@@ -471,11 +519,6 @@ footer a {
   color: #d4d2cb;
   font-size: 11px;
 }
-.turn-controls .icon-button {
-  font-size: 12px;
-  line-height: 1.3;
-}
-
 /* Compact participant list */
 .combatant-top {
   flex-wrap: nowrap;

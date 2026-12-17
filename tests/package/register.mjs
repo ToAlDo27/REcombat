@@ -503,6 +503,99 @@ test("English package edits HP, shows conditions, and reopens its data in Russia
 })
 
 for (const lang of ["ru", "en"]) {
+  test(`Turn controls stay at the same coordinates across names and rounds (${lang})`, async t => {
+    const ru = lang === "ru"
+    const manifest = ru
+      ? primary
+      : JSON.parse(await readFile(path.join(root, "en/manifest.json"), "utf8"))
+    const browser = await chromium.launch({
+      executablePath:
+        process.env.PLAYWRIGHT_CHROME_PATH ?? (existsSync(chrome) ? chrome : undefined),
+    })
+    t.after(() => browser.close())
+    const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
+    page.setDefaultTimeout(5000)
+    const state = await room(page, manifest, token())
+    const frame = page.locator('[name="action"]')
+    const panel = page.frameLocator('[name="action"]')
+    const title = panel.locator(".turn-panel h1")
+    const controls = panel.locator(".turn-controls button")
+    const names = [
+      ru ? "Ян" : "Jo",
+      ru
+        ? "Серафима из Северных земель, хранительница древних врат"
+        : "Seraphina of the Northern Marches, Keeper of the Ancient Gates",
+      "X".repeat(200),
+    ]
+    for (const [index, name] of names.entries()) {
+      await panel
+        .getByLabel(ru ? "Имя участника" : "Combatant name", { exact: true })
+        .fill(name)
+      await panel
+        .getByRole("button", { name: ru ? "Добавить" : "Add", exact: true })
+        .click()
+      const initiative = panel.getByLabel((ru ? "Инициатива " : "Initiative ") + name, {
+        exact: true,
+      })
+      await initiative.fill(String(20 - index))
+      await initiative.press("Enter")
+    }
+    await panel
+      .getByRole("button", { name: ru ? /^Начать бой/ : /^Start combat/ })
+      .click()
+    await expect(title).toHaveText(names[0])
+    await expect(controls).toHaveCount(3)
+    const positions = () => Promise.all([0, 1, 2].map(i => controls.nth(i).boundingBox()))
+    for (const width of [520, 400, 320, 640]) {
+      await frame.evaluate((el, w) => {
+        el.width = String(w)
+        el.height = "680"
+      }, width)
+      await panel
+        .locator("body")
+        .evaluate(el => el.ownerDocument.defaultView.scrollTo(0, 0))
+      const initial = await positions()
+      const press = async index => {
+        const { x, y, width, height } = initial[index]
+        await page.mouse.click(x + width / 2, y + height / 2)
+      }
+      // Reuse the initial click points, even when the heading would normally wrap.
+      for (const [button, current] of [
+        [1, 1],
+        [1, 2],
+        [0, 1],
+        [1, 2],
+        [1, 0],
+      ]) {
+        await press(button)
+        await expect(title).toHaveText(names[current])
+        assert.deepEqual(
+          await positions(),
+          initial,
+          "Turn controls moved at " + width + "px",
+        )
+        await expect(title).toHaveAttribute("title", names[current])
+      }
+      assert.equal(new Set(initial.map(box => box.y)).size, 1)
+      assert.ok(
+        await controls.evaluateAll(buttons =>
+          buttons.every(
+            b =>
+              b.scrollWidth <= b.clientWidth + 1 &&
+              b.getBoundingClientRect().right <=
+                b.ownerDocument.documentElement.clientWidth,
+          ),
+        ),
+        "Button overflow at " + width + "px",
+      )
+      if (width === 640) await press(2)
+    }
+    await expect(
+      panel.getByRole("button", { name: ru ? /^Начать бой/ : /^Start combat/ }),
+    ).toBeVisible()
+    assert.deepEqual(state.errors, [])
+  })
+
   test(
     "Compiled " + lang + " download contains all pages and bundled assets",
     async () => {

@@ -725,6 +725,9 @@ function Combat() {
   }, [marked, marks.length])
   const editingItem = tokens.find(item => item.id === editingToken)
   const current = roster.find(c => c.id === snapshot.turn.combatantId)
+  const turnTitle = snapshot.turn.active
+    ? current?.name ?? "Выберите следующего участника"
+    : "Бой"
   const control = canControl(snapshot.actor, snapshot.settings)
   const available = snapshot.ready && !snapshot.loading
   return (
@@ -779,15 +782,11 @@ function Combat() {
       ) : (
         <>
           <section className={`turn-panel ${snapshot.turn.active ? "running" : ""}`}>
-            <div>
+            <div className="turn-summary">
               {snapshot.turn.active && (
                 <p className="eyebrow">Раунд {snapshot.turn.round}</p>
               )}
-              <h1>
-                {snapshot.turn.active
-                  ? current?.name ?? "Выберите следующего участника"
-                  : "Бой"}
-              </h1>
+              <h1 title={snapshot.turn.active ? turnTitle : undefined}>{turnTitle}</h1>
             </div>
             <div className="turn-controls">
               {snapshot.turn.active ? (
