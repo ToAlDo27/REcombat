@@ -39,8 +39,28 @@ a {
   color: #e1d4b8;
 }
 .tracker {
+  --tracker-inset: 16px;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
   max-width: 640px;
-  padding: 18px 16px 16px;
+  padding: 18px var(--tracker-inset) 0;
+  overflow: clip;
+}
+.tracker > .brand,
+.tracker > .turn-panel {
+  flex: none;
+}
+/* Keep the scrollbar, the changing roster and all notices below the controls. */
+.tracker-content {
+  flex: 1;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--tracker-inset));
+  padding: 0 var(--tracker-inset) var(--tracker-inset);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .brand {
   gap: 10px;
@@ -135,6 +155,29 @@ a {
   }
   .turn-controls .back-short {
     display: inline;
+  }
+}
+@media (max-height: 260px) {
+  main.tracker {
+    padding-top: 0;
+  }
+  .tracker > .brand {
+    padding-bottom: 0;
+  }
+  .tracker > .brand img {
+    display: none;
+  }
+  .tracker > .brand div {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .tracker > .brand strong {
+    font-size: 13px;
+  }
+  .tracker > .turn-panel {
+    gap: 4px;
+    padding: 4px 0;
   }
 }
 .primary {
@@ -487,7 +530,8 @@ footer a {
 }
 @media (max-width: 440px) {
   .tracker {
-    padding: 14px 12px;
+    --tracker-inset: 12px;
+    padding-top: 14px;
   }
   .stats {
     gap: 8px;

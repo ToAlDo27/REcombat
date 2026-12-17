@@ -120,6 +120,19 @@ async function room(page, manifest, item) {
     try {
       switch (id) {
         case "OBR_MODAL_OPEN":
+          if (data.id === "com.toaldo27.recombat/round-announcement") {
+            assert.equal(data.disablePointerEvents, true)
+            await page.evaluate(modal => {
+              const frame = document.createElement("iframe")
+              frame.name = "round-banner"
+              frame.src = modal.url
+              frame.width = String(modal.width)
+              frame.height = String(modal.height)
+              frame.style.cssText =
+                "position:fixed;inset:0;margin:auto;pointer-events:none;border:0"
+              document.body.append(frame)
+            }, data)
+          }
           if (data.id === "com.toaldo27.recombat/conditions-window") {
             await page.evaluate(
               ({ modal, ref }) => {
@@ -141,6 +154,10 @@ async function room(page, manifest, item) {
           }
           return {}
         case "OBR_MODAL_CLOSE":
+          if (data.id === "com.toaldo27.recombat/round-announcement")
+            await page.evaluate(() =>
+              document.querySelector('iframe[name="round-banner"]')?.remove(),
+            )
           if (data.id === "com.toaldo27.recombat/conditions-window")
             await page.evaluate(() =>
               document.querySelector('iframe[name="conditions-modal"]')?.remove(),
@@ -551,13 +568,21 @@ for (const lang of ["ru", "en"]) {
         el.width = String(w)
         el.height = "680"
       }, width)
-      await panel
-        .locator("body")
-        .evaluate(el => el.ownerDocument.defaultView.scrollTo(0, 0))
+      const content = panel.locator(".tracker-content")
+      await content.evaluate(el => el.scrollTo(0, 0))
       const initial = await positions()
       const press = async index => {
         const { x, y, width, height } = initial[index]
         await page.mouse.click(x + width / 2, y + height / 2)
+      }
+      if (width === 520) {
+        const settings = panel.locator(".audio-settings-trigger")
+        await settings.click()
+        assert.deepEqual(await positions(), initial, "Audio controls moved the buttons")
+        await settings.click()
+        await panel.locator(".add-manual").scrollIntoViewIfNeeded()
+        assert.ok(await content.evaluate(el => el.scrollTop > 0))
+        assert.deepEqual(await positions(), initial, "Roster scroll moved the buttons")
       }
       // Reuse the initial click points, even when the heading would normally wrap.
       for (const [button, current] of [
@@ -588,6 +613,48 @@ for (const lang of ["ru", "en"]) {
         ),
         "Button overflow at " + width + "px",
       )
+      if (width === 520) {
+        // The last click reached round 2. Go back to the last combatant of round 1
+        // and watch every rendered frame through the next announcement.
+        const banner = page.locator('iframe[name="round-banner"]')
+        await expect(banner).toHaveAttribute("src", /from=1&to=2/)
+        await press(0)
+        await expect(banner).toHaveAttribute("src", /from=2&to=1/)
+        await expect(title).toHaveText(names[2])
+        assert.deepEqual(await positions(), initial)
+        await controls.first().evaluate(button => {
+          const row = button.parentElement
+          const sample = () =>
+            Array.from(row.children, b => {
+              const { x, y, width, height } = b.getBoundingClientRect()
+              return [x, y, width, height]
+            })
+          const baseline = JSON.stringify(sample())
+          window.turnShifts = []
+          window.measuredFrames = 0
+          function measure() {
+            window.measuredFrames++
+            const current = JSON.stringify(sample())
+            if (current !== baseline) window.turnShifts.push(current)
+            window.turnFrame = requestAnimationFrame(measure)
+          }
+          measure()
+        })
+        await press(1)
+        await expect(banner).toHaveAttribute("src", /from=1&to=2/)
+        await expect(
+          page.frameLocator('[name="round-banner"]').locator("#next"),
+        ).toHaveText("2")
+        await expect(title).toHaveText(names[0])
+        await expect(banner).toHaveCount(0, { timeout: 7500 })
+        const [frames, shifts] = await controls.first().evaluate(() => {
+          cancelAnimationFrame(window.turnFrame)
+          return [window.measuredFrames, window.turnShifts]
+        })
+        assert.ok(frames > 1, "The announcement must span multiple frames")
+        assert.deepEqual(shifts, [], "Controls moved during the announcement")
+        assert.deepEqual(await positions(), initial)
+      }
       if (width === 640) await press(2)
     }
     await expect(

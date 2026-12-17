@@ -751,300 +751,303 @@ function Combat() {
                 : "Нет сцены"}
         </span>
       </header>
-      <AudioControls
-        roomSound={snapshot.settings.sound}
-        canControlRoom={snapshot.actor?.role === "GM" && snapshot.ready}
-        onRoomSoundChange={enabled =>
-          perform(store.dispatch({ kind: "settings", patch: { sound: enabled } }))
-        }
-        showRoundOption
-      />
-      {(error || snapshot.error) && (
-        <div className="error" role="alert">
-          {error || snapshot.error}
-          <button
-            onClick={() => {
-              setError("")
-              store.clearError()
-            }}
-            aria-label="Закрыть уведомление"
-          >
-            ×
-          </button>
-        </div>
-      )}
-      {!available ? (
-        <section className="empty">
-          <span>◇</span>
-          <h2>{snapshot.loading ? "Загружаем бой…" : "Откройте сцену"}</h2>
-          <p>Участники, настройки и текущий ход привязаны к сцене Owlbear Rodeo.</p>
-        </section>
-      ) : (
-        <>
-          <section className={`turn-panel ${snapshot.turn.active ? "running" : ""}`}>
-            <div className="turn-summary">
-              {snapshot.turn.active && (
-                <p className="eyebrow">Раунд {snapshot.turn.round}</p>
-              )}
-              <h1 title={snapshot.turn.active ? turnTitle : undefined}>{turnTitle}</h1>
-            </div>
-            <div className="turn-controls">
-              {snapshot.turn.active ? (
-                <>
-                  <button
-                    className="icon-button"
-                    disabled={!control}
-                    aria-label="Предыдущий ход"
-                    title="Предыдущий ход"
-                    onClick={() => perform(store.advance(-1))}
-                  >
-                    <span className="back-long">Предыдущий</span>
-                    <span className="back-short">Назад</span>
-                  </button>
-                  <button
-                    className="primary"
-                    disabled={!control || !roster.length}
-                    onClick={() => perform(store.advance(1))}
-                  >
-                    Следующий ход <span>→</span>
-                  </button>
-                  <button
-                    className="quiet"
-                    disabled={!control}
-                    onClick={() => perform(store.endCombat())}
-                  >
-                    Завершить
-                  </button>
-                </>
-              ) : (
+      {available && (
+        <section className={`turn-panel ${snapshot.turn.active ? "running" : ""}`}>
+          <div className="turn-summary">
+            {snapshot.turn.active && (
+              <p className="eyebrow">Раунд {snapshot.turn.round}</p>
+            )}
+            <h1 title={snapshot.turn.active ? turnTitle : undefined}>{turnTitle}</h1>
+          </div>
+          <div className="turn-controls">
+            {snapshot.turn.active ? (
+              <>
+                <button
+                  className="icon-button"
+                  disabled={!control}
+                  aria-label="Предыдущий ход"
+                  title="Предыдущий ход"
+                  onClick={() => perform(store.advance(-1))}
+                >
+                  <span className="back-long">Предыдущий</span>
+                  <span className="back-short">Назад</span>
+                </button>
                 <button
                   className="primary"
                   disabled={!control || !roster.length}
-                  onClick={() => perform(store.startCombat())}
+                  onClick={() => perform(store.advance(1))}
                 >
-                  Начать бой <span>→</span>
+                  Следующий ход <span>→</span>
                 </button>
-              )}
-            </div>
-          </section>
-
-          <section className="condition-control" aria-label="Управление состояниями">
-            <button type="button" onClick={() => perform(openConditionWindow())}>
-              Состояния участников ↗
-            </button>
-          </section>
-
-          <LssConnectionPanel snapshot={snapshot} />
-          <section className="roster">
-            <div className="section-title">
-              <h2>
-                Участники <span>{roster.length}</span>
-              </h2>
+                <button
+                  className="quiet"
+                  disabled={!control}
+                  onClick={() => perform(store.endCombat())}
+                >
+                  Завершить
+                </button>
+              </>
+            ) : (
               <button
-                className="quiet"
-                disabled={!rollable.length || rolling.length > 0}
-                onClick={() => perform(rollInitiative(rollable))}
+                className="primary"
+                disabled={!control || !roster.length}
+                onClick={() => perform(store.startCombat())}
               >
-                Бросить инициативу всем
+                Начать бой <span>→</span>
               </button>
-            </div>
-            {selectable.length > 0 && (
-              <RosterSelection
-                total={selectable.length}
-                ids={marked}
-                selectAll={checked => setMarks(checked ? selectable.map(c => c.id) : [])}
-                remove={() =>
-                  perform(store.dispatch({ kind: "removeMany", ids: marked }))
-                }
+            )}
+          </div>
+        </section>
+      )}
+      <div className="tracker-content">
+        <AudioControls
+          roomSound={snapshot.settings.sound}
+          canControlRoom={snapshot.actor?.role === "GM" && snapshot.ready}
+          onRoomSoundChange={enabled =>
+            perform(store.dispatch({ kind: "settings", patch: { sound: enabled } }))
+          }
+          showRoundOption
+        />
+        {(error || snapshot.error) && (
+          <div className="error" role="alert">
+            {error || snapshot.error}
+            <button
+              onClick={() => {
+                setError("")
+                store.clearError()
+              }}
+              aria-label="Закрыть уведомление"
+            >
+              ×
+            </button>
+          </div>
+        )}
+        {!available ? (
+          <section className="empty">
+            <span>◇</span>
+            <h2>{snapshot.loading ? "Загружаем бой…" : "Откройте сцену"}</h2>
+            <p>Участники, настройки и текущий ход привязаны к сцене Owlbear Rodeo.</p>
+          </section>
+        ) : (
+          <>
+            <section className="condition-control" aria-label="Управление состояниями">
+              <button type="button" onClick={() => perform(openConditionWindow())}>
+                Состояния участников ↗
+              </button>
+            </section>
+
+            <LssConnectionPanel snapshot={snapshot} />
+            <section className="roster">
+              <div className="section-title">
+                <h2>
+                  Участники <span>{roster.length}</span>
+                </h2>
+                <button
+                  className="quiet"
+                  disabled={!rollable.length || rolling.length > 0}
+                  onClick={() => perform(rollInitiative(rollable))}
+                >
+                  Бросить инициативу всем
+                </button>
+              </div>
+              {selectable.length > 0 && (
+                <RosterSelection
+                  total={selectable.length}
+                  ids={marked}
+                  selectAll={checked => setMarks(checked ? selectable.map(c => c.id) : [])}
+                  remove={() =>
+                    perform(store.dispatch({ kind: "removeMany", ids: marked }))
+                  }
+                />
+              )}
+              {roster.length ? (
+                <div className="roster-list">
+                  {roster.map(c => (
+                    <CombatantCard
+                      key={c.id}
+                      c={c}
+                      snapshot={snapshot}
+                      perform={perform}
+                      rolling={rolling.includes(c.id)}
+                      sameName={(sheetNames.get(c.name) ?? 0) > 1}
+                      roll={() => perform(rollInitiative([c]))}
+                      marked={marked.includes(c.id)}
+                      toggleMark={() =>
+                        setMarks(old =>
+                          old.includes(c.id)
+                            ? old.filter(id => id !== c.id)
+                            : [...old, c.id],
+                        )
+                      }
+                      editToken={setEditingToken}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="roster-empty">
+                  <strong>Пока никого</strong>
+                  <p>Выделите токены на карте или добавьте участника по имени.</p>
+                </div>
+              )}
+            </section>
+            {roster.length > 0 && (
+              <DamageForm
+                markedCount={marked.length}
+                blocked={selected.some(
+                  c => c.lss?.paused || c.lss?.unavailable?.includes("hp"),
+                )}
+                onApply={async (amount, fromMap) => {
+                  const ids = fromMap
+                    ? ((await OBR.player.getSelection()) ?? []).map(tokenId => {
+                        const c = roster.find(row => row.tokenId === tokenId)
+                        if (!c) throw new Error("Выделите только токены участников боя.")
+                        return c.id
+                      })
+                    : marked
+                  if (!ids.length)
+                    throw new Error(
+                      fromMap
+                        ? "Выделите токены на карте Owlbear."
+                        : "Отметьте цели в списке.",
+                    )
+                  await store.dispatch({ kind: "damage", ids, amount })
+                  return ids.length
+                }}
               />
             )}
-            {roster.length ? (
-              <div className="roster-list">
-                {roster.map(c => (
-                  <CombatantCard
-                    key={c.id}
-                    c={c}
-                    snapshot={snapshot}
-                    perform={perform}
-                    rolling={rolling.includes(c.id)}
-                    sameName={(sheetNames.get(c.name) ?? 0) > 1}
-                    roll={() => perform(rollInitiative([c]))}
-                    marked={marked.includes(c.id)}
-                    toggleMark={() =>
-                      setMarks(old =>
-                        old.includes(c.id)
-                          ? old.filter(id => id !== c.id)
-                          : [...old, c.id],
-                      )
-                    }
-                    editToken={setEditingToken}
-                  />
-                ))}
+            <section className="add-panel" aria-label="Добавление участников">
+              <h2>Добавить участника</h2>
+              <div className="add-buttons">
+                <button
+                  onClick={() =>
+                    perform(
+                      OBR.player.getSelection().then(ids => {
+                        const selected = tokens.filter(item => ids?.includes(item.id))
+                        if (!selected.length)
+                          throw new Error("Выделите токены персонажей на карте.")
+                        return store.addTokens(selected)
+                      }),
+                    )
+                  }
+                >
+                  ＋ Выделенные токены
+                </button>
+                <button
+                  className="quiet"
+                  onClick={() =>
+                    perform(
+                      OBR.player.getSelection().then(ids => {
+                        const selected = tokens.find(item => ids?.includes(item.id))
+                        if (!selected) throw new Error("Выделите токен персонажа на карте.")
+                        setEditingToken(selected.id)
+                      }),
+                    )
+                  }
+                >
+                  Данные токена
+                </button>
+                <button
+                  className="quiet"
+                  aria-expanded={picker}
+                  onClick={() => setPicker(!picker)}
+                >
+                  Выбрать из сцены {picker ? "↑" : "↓"}
+                </button>
               </div>
-            ) : (
-              <div className="roster-empty">
-                <strong>Пока никого</strong>
-                <p>Выделите токены на карте или добавьте участника по имени.</p>
-              </div>
-            )}
-          </section>
-          {roster.length > 0 && (
-            <DamageForm
-              markedCount={marked.length}
-              blocked={selected.some(
-                c => c.lss?.paused || c.lss?.unavailable?.includes("hp"),
+              {picker && (
+                <div className="token-picker">
+                  {tokens.length ? (
+                    tokens.map(item => (
+                      <div key={item.id} className="token-picker-row">
+                        <button
+                          disabled={snapshot.combatants.some(c => c.tokenId === item.id)}
+                          onClick={() => perform(store.addTokens([item]))}
+                        >
+                          <span>{item.name || "Без имени"}</span>
+                          <span>
+                            {snapshot.combatants.some(c => c.tokenId === item.id)
+                              ? "✓"
+                              : "＋"}
+                          </span>
+                        </button>
+                        <button
+                          className="quiet"
+                          aria-label={"Настроить токен " + item.name}
+                          onClick={() => setEditingToken(item.id)}
+                        >
+                          Настроить
+                        </button>
+                      </div>
+                    ))
+                  ) : (
+                    <p>В сцене нет токенов персонажей.</p>
+                  )}
+                </div>
               )}
-              onApply={async (amount, fromMap) => {
-                const ids = fromMap
-                  ? ((await OBR.player.getSelection()) ?? []).map(tokenId => {
-                      const c = roster.find(row => row.tokenId === tokenId)
-                      if (!c) throw new Error("Выделите только токены участников боя.")
-                      return c.id
-                    })
-                  : marked
-                if (!ids.length)
-                  throw new Error(
-                    fromMap
-                      ? "Выделите токены на карте Owlbear."
-                      : "Отметьте цели в списке.",
-                  )
-                await store.dispatch({ kind: "damage", ids, amount })
-                return ids.length
-              }}
-            />
-          )}
-          <section className="add-panel" aria-label="Добавление участников">
-            <h2>Добавить участника</h2>
-            <div className="add-buttons">
-              <button
-                onClick={() =>
-                  perform(
-                    OBR.player.getSelection().then(ids => {
-                      const selected = tokens.filter(item => ids?.includes(item.id))
-                      if (!selected.length)
-                        throw new Error("Выделите токены персонажей на карте.")
-                      return store.addTokens(selected)
-                    }),
-                  )
-                }
+              <form
+                className="add-manual"
+                onSubmit={event => {
+                  event.preventDefault()
+                  if (name.trim()) {
+                    perform(store.addManual(name.trim()))
+                    setName("")
+                  }
+                }}
               >
-                ＋ Выделенные токены
-              </button>
-              <button
-                className="quiet"
-                onClick={() =>
-                  perform(
-                    OBR.player.getSelection().then(ids => {
-                      const selected = tokens.find(item => ids?.includes(item.id))
-                      if (!selected) throw new Error("Выделите токен персонажа на карте.")
-                      setEditingToken(selected.id)
-                    }),
+                <label className="manual-name">
+                  <span>Участник без токена</span>
+                  <input
+                    aria-label="Имя участника"
+                    placeholder="Имя участника без токена"
+                    maxLength={200}
+                    value={name}
+                    onChange={event => setName(event.target.value)}
+                  />
+                </label>
+                <button type="submit" disabled={!name.trim()}>
+                  Добавить
+                </button>
+              </form>
+            </section>
+            {editingItem && (
+              <TokenEditor
+                key={snapshot.sceneKey + editingItem.id}
+                item={editingItem}
+                profile={
+                  snapshot.tokenProfiles[editingItem.id] ??
+                  readTokenProfile(
+                    editingItem,
+                    snapshot.actor?.role === "GM" ? "npc" : "pc",
                   )
                 }
-              >
-                Данные токена
-              </button>
-              <button
-                className="quiet"
-                aria-expanded={picker}
-                onClick={() => setPicker(!picker)}
-              >
-                Выбрать из сцены {picker ? "↑" : "↓"}
-              </button>
-            </div>
-            {picker && (
-              <div className="token-picker">
-                {tokens.length ? (
-                  tokens.map(item => (
-                    <div key={item.id} className="token-picker-row">
-                      <button
-                        disabled={snapshot.combatants.some(c => c.tokenId === item.id)}
-                        onClick={() => perform(store.addTokens([item]))}
-                      >
-                        <span>{item.name || "Без имени"}</span>
-                        <span>
-                          {snapshot.combatants.some(c => c.tokenId === item.id)
-                            ? "✓"
-                            : "＋"}
-                        </span>
-                      </button>
-                      <button
-                        className="quiet"
-                        aria-label={"Настроить токен " + item.name}
-                        onClick={() => setEditingToken(item.id)}
-                      >
-                        Настроить
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <p>В сцене нет токенов персонажей.</p>
-                )}
-              </div>
+                combatant={snapshot.combatants.find(c => c.tokenId === editingItem.id)}
+                removed={snapshot.removedTokenIds.includes(editingItem.id)}
+                settings={snapshot.settings}
+                defaultFaction={snapshot.actor?.role === "GM" ? "npc" : "pc"}
+                canLinkLss={snapshot.actor?.role === "GM"}
+                disabled={
+                  snapshot.combatants.some(
+                    c =>
+                      c.tokenId === editingItem.id &&
+                      !canEdit(c, snapshot.actor, snapshot.settings),
+                  ) ||
+                  (snapshot.settings.playerEdit === "own" &&
+                    snapshot.actor?.role !== "GM" &&
+                    !snapshot.combatants.some(c => c.tokenId === editingItem.id) &&
+                    editingItem.createdUserId !== snapshot.actor?.id)
+                }
+                onSave={(patch, options) =>
+                  store.saveTokenProfile(editingItem.id, patch, options)
+                }
+                onAdd={initiative => store.addTokens([editingItem], { initiative })}
+                onClose={() => setEditingToken(undefined)}
+              />
             )}
-            <form
-              className="add-manual"
-              onSubmit={event => {
-                event.preventDefault()
-                if (name.trim()) {
-                  perform(store.addManual(name.trim()))
-                  setName("")
-                }
-              }}
-            >
-              <label className="manual-name">
-                <span>Участник без токена</span>
-                <input
-                  aria-label="Имя участника"
-                  placeholder="Имя участника без токена"
-                  maxLength={200}
-                  value={name}
-                  onChange={event => setName(event.target.value)}
-                />
-              </label>
-              <button type="submit" disabled={!name.trim()}>
-                Добавить
-              </button>
-            </form>
-          </section>
-          {editingItem && (
-            <TokenEditor
-              key={snapshot.sceneKey + editingItem.id}
-              item={editingItem}
-              profile={
-                snapshot.tokenProfiles[editingItem.id] ??
-                readTokenProfile(
-                  editingItem,
-                  snapshot.actor?.role === "GM" ? "npc" : "pc",
-                )
-              }
-              combatant={snapshot.combatants.find(c => c.tokenId === editingItem.id)}
-              removed={snapshot.removedTokenIds.includes(editingItem.id)}
-              settings={snapshot.settings}
-              defaultFaction={snapshot.actor?.role === "GM" ? "npc" : "pc"}
-              canLinkLss={snapshot.actor?.role === "GM"}
-              disabled={
-                snapshot.combatants.some(
-                  c =>
-                    c.tokenId === editingItem.id &&
-                    !canEdit(c, snapshot.actor, snapshot.settings),
-                ) ||
-                (snapshot.settings.playerEdit === "own" &&
-                  snapshot.actor?.role !== "GM" &&
-                  !snapshot.combatants.some(c => c.tokenId === editingItem.id) &&
-                  editingItem.createdUserId !== snapshot.actor?.id)
-              }
-              onSave={(patch, options) =>
-                store.saveTokenProfile(editingItem.id, patch, options)
-              }
-              onAdd={initiative => store.addTokens([editingItem], { initiative })}
-              onClose={() => setEditingToken(undefined)}
-            />
-          )}
-          <SettingsPanel snapshot={snapshot} perform={perform} />
-        </>
-      )}
-      <Source />
+            <SettingsPanel snapshot={snapshot} perform={perform} />
+          </>
+        )}
+        <Source />
+      </div>
     </main>
   )
 }

@@ -43,7 +43,7 @@ Choose a language for the room. Open the install page to copy the link, or use t
 
 **2. Set initiative.** Type a value, click **Roll** on one card or choose **Roll initiative for all**. For local rolls, the GM can choose the die and roll normally, with advantage or with disadvantage.
 
-**3. Click Start combat.** A yellow exclamation mark shows whose turn it is. **Previous**, **Next turn** and **End** stay in place as turns change. Hover over a shortened name to see it in full.
+**3. Click Start combat.** A yellow exclamation mark shows whose turn it is. **Previous**, **Next turn** and **End** stay at the top of the panel. The roster scrolls separately, so you can keep clicking the same spot across turns and rounds. Hover over a shortened name to see it in full.
 
 **4. Remove combatants.** Check individual cards or use **Select all**, uncheck anyone staying in the fight and choose **Remove from combat**. The markers disappear. Map tokens and LSS sheets stay in place.
 
