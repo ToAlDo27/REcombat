@@ -3,10 +3,12 @@
 ## 0.8.3 — 17 декабря 2026
 
 - Управление ходом закреплено вверху панели. Смена раунда, прокрутка списка, сообщения и открытие настроек звука не сдвигают кнопки.
+- Если закрыть панель сразу после отключения звука, горн следующего раунда остаётся выключенным.
 
 ### English
 
 - Turn controls are pinned at the top of the panel. Round announcements, scrolling the roster, notices and sound settings keep the controls in place.
+- Muting also silences the round horn when you close the panel immediately after clicking mute.
 
 ## 0.8.2 — 17 декабря 2026
 

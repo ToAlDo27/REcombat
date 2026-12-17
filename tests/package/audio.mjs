@@ -115,6 +115,7 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   const page = await context.newPage()
   page.setDefaultTimeout(7500)
   const scene = {}
+  let dropMute = false
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
   await page.route("**/*", async route => {
@@ -137,6 +138,8 @@ test("packaged audio plays after activation and volume changes with real SDK sub
         )
         return {}
       case "OBR_BROADCAST_SEND_MESSAGE":
+        if (dropMute && data.data?.command === "configure" && data.data.enabled === false)
+          return {}
         await page.evaluate(
           ({ channel, data }) => window.emitBroadcast(channel, data),
           data,
@@ -311,5 +314,19 @@ test("packaged audio plays after activation and volume changes with real SDK sub
   await expect
     .poll(() => reloadedAudio.evaluate(() => window.__audioProbe.peak))
     .toBeGreaterThan(0.005)
+  // A closing action frame can disappear before Owlbear relays its last message.
+  // The saved mute should still silence the existing horn and the next round.
+  await page.evaluate(url => window.addFrame("action", url), manifest.action.popover)
+  await action.getByRole("button", { name: /Параметры звука/ }).click()
+  dropMute = true
+  await action.getByRole("button", { name: "Выключить звук" }).click()
+  await page.locator('iframe[name="action"]').evaluate(element => element.remove())
+  const strikes = await reloadedAudio.evaluate(() => window.__audioProbe.strikes)
+  await page.waitForTimeout(300)
+  await reloadedAudio.evaluate(() => window.__audioProbe.reset())
+  await advance()
+  await page.waitForTimeout(400)
+  assert.equal(await reloadedAudio.evaluate(() => window.__audioProbe.strikes), strikes)
+  assert.equal(await reloadedAudio.evaluate(() => window.__audioProbe.peak), 0)
   assert.deepEqual(errors, [])
 })
