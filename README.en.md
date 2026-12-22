@@ -55,7 +55,7 @@ Under **Combat settings**, the GM can choose the sort order, set how new tokens 
 
 ## Compact combat and hidden stats
 
-Compact combat is on by default. Only the Owlbear **GM** controls combat in this mode. To allow shared editing, select your name at the top of the panel and choose **Return to shared register**. To switch back, choose **Compact combat → Enable compact combat**. Each scene remembers your choice. Switching modes preserves the roster, turn and visibility settings.
+In Owlbear, the **GM** can choose **Compact combat → Enable compact combat** at the top of the panel. Only the GM controls combat in this mode. To switch back, select your name and choose **Return to shared register**. Your roster, turn and visibility choices stay in place.
 
 - **GM** — click the eye next to a combatant to hide or show their HP and AC. To apply damage or healing, select a combatant, enter an amount and click the corresponding button.
 - **Token owner** — you see your own stats. REcombat uses the player who placed the token on the Owlbear map to determine ownership. Keep this in mind if the GM placed the token for a player.
@@ -146,7 +146,7 @@ npm run check:release
 npm test
 npm run lint
 npm run test:browser
-npm run package
+npm run package:both
 npm run test:package
 ```
 

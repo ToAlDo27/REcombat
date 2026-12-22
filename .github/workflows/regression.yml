@@ -1,0 +1,26 @@
+name: Full REcombat regression
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:release
+      - run: npm test
+      - run: npm run lint
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - run: npm run package
+        env:
+          VITE_BASE_PATH: /REcombat/
+      - run: npm run test:package

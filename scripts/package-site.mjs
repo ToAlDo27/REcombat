@@ -62,10 +62,9 @@ const notices = [
   "THIRD_PARTY_LICENSES.txt",
 ]
 mkdirSync("dist/downloads", { recursive: true })
-for (const [language, dir] of [
-  ["RU", "dist"],
-  ["EN", "dist/en"],
-]) {
+const editions = [["RU", "dist"]]
+if (process.argv.includes("--english")) editions.push(["EN", "dist/en"])
+for (const [language, dir] of editions) {
   if (language === "EN")
     for (const name of notices) copyFileSync("dist/" + name, dir + "/" + name)
   const manifest = JSON.parse(readFileSync(dir + "/manifest.json", "utf8"))
