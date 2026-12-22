@@ -1,5 +1,21 @@
 # История REcombat
 
+## 0.9.0 — 22 декабря 2026
+
+- Ведущий с ролью GM в Owlbear может включить «Компактный бой» для сцены. В этом режиме только мастер управляет боем. При обновлении сохраняется общий регистр.
+- Мастер может скрыть ХП и КЗ отдельного участника. Мастер и владелец видят точные значения. Остальные видят полосу без цифр и без щита. При ХП ниже 10% полоса краснеет, в том числе на карте.
+- Игрок может записать свои оценки ХП и КЗ. Они остаются только у него до закрытия панели.
+- «Данные токена» открывают сводку и привязанный лист Long Story Short с учётом видимости. Если показатели скрыты от игрока, REcombat не загружает лист. Редактор открывает мастер.
+- У участника без токена или с недоступной картинкой появляется портрет в чёрном капюшоне. Когда доступно изображение токена, оно заменяет портрет.
+
+### English
+
+- An Owlbear GM can enable **Compact combat** for the scene. Only the GM controls combat in this mode. Existing scenes keep the shared register by default.
+- The GM can hide HP and AC per combatant. The GM and token owner see the values. Other players see a bar without numbers or a shield. The bar turns red below 10% HP, including on the map.
+- Players can keep personal HP and AC estimates until they close the panel.
+- **Token data** opens a summary and the linked Long Story Short sheet. REcombat skips loading sheets for players who cannot see the stats. The GM can open the editor separately.
+- A hooded portrait fills in for missing tokens and unavailable images. The token image takes its place once available.
+
 ## 0.8.3 — 17 декабря 2026
 
 - Управление ходом закреплено вверху панели. Смена раунда, прокрутка списка, сообщения и открытие настроек звука не сдвигают кнопки.

@@ -85,6 +85,8 @@ export interface ConditionEvent {
   tokenId?: string
 }
 export interface TokenProfile {
+  /** GM's visibility override, independent of the current tracker layout. */
+  statsHidden?: boolean
   name: string
   initiative: number | null
   bonus: number
@@ -111,6 +113,8 @@ export interface Combatant extends TokenProfile {
   lastRoll?: RollResult
 }
 export interface Settings {
+  /** Opt-in per scene. Legacy journals keep the shared register. */
+  gmMode?: boolean
   diceSides: number
   reverse: boolean
   showHp: boolean

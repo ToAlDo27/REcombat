@@ -1,0 +1,50 @@
+.portrait {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #40392e;
+  border: 1px solid #796a4d;
+}
+.portrait.unknown {
+  background: #0c0907;
+  border-color: #b96c2c;
+}
+.portrait.unknown img {
+  border-radius: 50%;
+  border: 1px solid #0c0907;
+}
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 0;
+  min-width: 0;
+}
+.armor-icon {
+  display: grid;
+  place-items: center;
+  position: relative;
+  justify-self: center;
+  width: 27px;
+  height: 31px;
+  color: #607180;
+}
+.armor-icon svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.armor-icon b {
+  position: relative;
+  font-size: 13px;
+  text-shadow: 0 1px 2px #121a22;
+  color: white;
+}
+.armor-icon.temporary {
+  color: #2375c4;
+}

@@ -9,6 +9,7 @@ export type MockWindow = Window & {
     local: Item[]
     toolModes: ToolMode[]
     selection: string[]
+    setPlayerRole(role: Player["role"]): void
     receiveMetadata(metadata: Metadata): void
     receiveItems(items: Item[]): void
     receiveParty(players: Player[]): void

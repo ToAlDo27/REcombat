@@ -1,0 +1,396 @@
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Armor, Portrait, SymbolIcon } from "./TokenVisuals"
+import { HealthBar, stats } from "./HealthBar"
+import { store } from "./store"
+import { hiddenForOthers, isOwnCharacter, statsHidden } from "./visibility"
+import { openSheetWindow, openTokenDetails } from "./tokenWindowApi"
+import { sheetId } from "./lssParticipants"
+import type { Combatant, Snapshot } from "./types"
+
+type Estimate = { hp: string; ac: string }
+const blank: Estimate = { hp: "", ac: "" }
+
+function PrivateNotes({
+  value,
+  update,
+}: {
+  value: Estimate
+  update: (next: Estimate) => void
+}) {
+  return (
+    <>
+      <div className="personal-fields">
+        {(["hp", "ac"] as const).map(field => (
+          <label key={field}>
+            {field === "hp" ? "Моя оценка ХП" : "Моя оценка КЗ"}
+            <input
+              inputMode="numeric"
+              placeholder="—"
+              value={value[field]}
+              maxLength={7}
+              onChange={event => {
+                const text = event.currentTarget.value
+                if (/^\d*$/.test(text)) update({ ...value, [field]: text })
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="private-notice">
+        <SymbolIcon name="lock" /> Только у вас до закрытия панели
+        <button type="button" className="quiet" onClick={() => update(blank)}>
+          Очистить
+        </button>
+      </div>
+    </>
+  )
+}
+
+type Perform = (task: Promise<unknown>) => void
+
+export function StatsVisibility({
+  c,
+  snapshot,
+  perform,
+  iconOnly = false,
+}: {
+  c: Combatant
+  snapshot: Snapshot
+  perform: Perform
+  iconOnly?: boolean
+}) {
+  if (snapshot.actor?.role !== "GM") return null
+  const hidden = hiddenForOthers(c, snapshot.settings)
+  const toggle = () =>
+    perform(
+      store.dispatch({
+        kind: "patch",
+        id: c.id,
+        patch: { statsHidden: !hidden },
+      }),
+    )
+  const icon = <SymbolIcon name={hidden ? "hidden" : "eye"} />
+  if (iconOnly) {
+    const label = hidden ? `Показать ХП и КЗ · ${c.name}` : `Скрыть ХП и КЗ · ${c.name}`
+    return (
+      <button
+        type="button"
+        className="row-visibility"
+        data-hidden={hidden}
+        aria-label={label}
+        title={label}
+        onClick={toggle}
+      >
+        {icon}
+      </button>
+    )
+  }
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={hidden}
+      className="hide-switch"
+      onClick={toggle}
+    >
+      {icon} Скрыть ХП и КЗ от игроков
+      <i />
+    </button>
+  )
+}
+
+function QuickHealth({ c, perform }: { c: Combatant; perform: Perform }) {
+  const [amount, setAmount] = useState("")
+  const [busy, setBusy] = useState(false)
+  const value = Number(amount)
+  const disabled =
+    busy || !value || value > 1_000_000 || !!c.lss?.paused || stats(c).hp === null
+  const apply = (direction: 1 | -1) => {
+    if (disabled) return
+    setBusy(true)
+    perform(
+      store
+        .dispatch({ kind: "hp", id: c.id, delta: direction * value })
+        .then(() => setAmount(""))
+        .finally(() => setBusy(false)),
+    )
+  }
+  return (
+    <div className="quick-health" aria-busy={busy}>
+      <label>
+        Количество ХП
+        <input
+          inputMode="numeric"
+          maxLength={7}
+          placeholder="0"
+          value={amount}
+          disabled={busy || c.lss?.paused || stats(c).hp === null}
+          onChange={event => {
+            if (/^\d*$/.test(event.currentTarget.value))
+              setAmount(event.currentTarget.value)
+          }}
+        />
+      </label>
+      <button
+        type="button"
+        className="strike"
+        disabled={disabled}
+        onClick={() => apply(-1)}
+      >
+        <SymbolIcon name="damage" />
+        Урон
+      </button>
+      <button
+        type="button"
+        className="restore"
+        disabled={disabled}
+        onClick={() => apply(1)}
+      >
+        <SymbolIcon name="heal" />
+        Лечение
+      </button>
+    </div>
+  )
+}
+
+export function CompactRoster({
+  snapshot,
+  roster,
+  renderCard,
+  renderConditions,
+  perform,
+  marked,
+  toggleMark,
+  selection,
+  groupDamage,
+  rollAll,
+}: {
+  snapshot: Snapshot
+  roster: Combatant[]
+  renderCard: (c: Combatant) => ReactNode
+  renderConditions: (c: Combatant) => ReactNode
+  perform: Perform
+  marked: string[]
+  toggleMark: (id: string) => void
+  groupDamage: ReactNode
+  selection: ReactNode
+  rollAll: ReactNode
+}) {
+  const gm = snapshot.actor?.role === "GM"
+  const [picked, setPicked] = useState<string>()
+  const [editing, setEditing] = useState<string>()
+  // These are personal scratch notes, never journaled or sent to LSS.
+  const [notes, setNotes] = useState<Record<string, Estimate>>({})
+  const items = new Map(snapshot.items.map(item => [item.id, item]))
+  const token = (c: Combatant) => (c.tokenId ? items.get(c.tokenId) : undefined)
+  const active = snapshot.turn.active ? snapshot.turn.combatantId : null
+  const list = useRef<HTMLDivElement>(null)
+  // Follow turns inside the list without moving the card or the panel controls.
+  useEffect(() => {
+    const root = list.current
+    const current = root?.querySelector('[aria-current="step"]')
+    if (!root || !current) return
+    const bounds = root.getBoundingClientRect()
+    const row = current.getBoundingClientRect()
+    if (row.top < bounds.top) root.scrollTop += row.top - bounds.top - 1
+    if (row.bottom > bounds.bottom) root.scrollTop += row.bottom - bounds.bottom + 1
+  }, [active])
+  const chosen =
+    roster.find(c => c.id === picked) ?? roster.find(c => c.id === active) ?? roster[0]
+  const hidden = statsHidden(snapshot, chosen, token(chosen))
+  const { hp, ac, temp } = stats(chosen)
+  return (
+    <div
+      className={
+        gm
+          ? marked.length
+            ? "compact-roster marking"
+            : "compact-roster"
+          : "compact-roster player"
+      }
+    >
+      <div className="compact-head">
+        <h2>
+          Участники <small>{roster.length}</small>
+        </h2>
+        {gm && rollAll}
+        <span>ХП</span>
+        <span>КЗ</span>
+      </div>
+      {gm && selection}
+      <div ref={list} className="compact-rows" aria-label="Порядок ходов">
+        {roster.map(c => {
+          const highlighted = marked.length ? marked.includes(c.id) : chosen.id === c.id
+          const item = token(c)
+          const hidden = statsHidden(snapshot, c, item)
+          const mine = !gm && isOwnCharacter(snapshot, c, item)
+          const { hp, temp } = stats(c)
+          return (
+            <div className={`compact-row${highlighted ? " picked" : ""}`} key={c.id}>
+              {gm && (
+                <input
+                  type="checkbox"
+                  className="compact-check"
+                  checked={marked.includes(c.id)}
+                  aria-label={"Выбрать " + c.name}
+                  onChange={() => toggleMark(c.id)}
+                />
+              )}
+              <button
+                type="button"
+                className="row-info"
+                aria-current={c.id === active ? "step" : undefined}
+                aria-pressed={highlighted}
+                onClick={() => {
+                  if (marked.length) return toggleMark(c.id)
+                  setPicked(c.id)
+                  setEditing(undefined)
+                }}
+              >
+                <span className="row-initiative" title="Инициатива">
+                  {c.initiative ?? "—"}
+                </span>
+                <Portrait item={item} />
+                <span className="row-name">
+                  <b title={c.name}>{c.name}</b>
+                  {(c.id === active || mine || c.lss?.paused) && (
+                    <small>
+                      {c.id === active
+                        ? mine
+                          ? "Ваш ход"
+                          : "Сейчас ходит"
+                        : mine
+                          ? "Ваш персонаж"
+                          : "LSS · пауза"}
+                    </small>
+                  )}
+                </span>
+                <span className="row-health">
+                  {!hidden && hp !== null && (
+                    <span>
+                      {hp}/{c.maxHp}
+                      {!!temp && <em> +{temp}</em>}
+                    </span>
+                  )}
+                  <HealthBar c={c} hidden={hidden} />
+                </span>
+                {hidden ? (
+                  <span className="concealed" aria-label="ХП и КЗ скрыты мастером">
+                    <SymbolIcon name="lock" />
+                  </span>
+                ) : (
+                  <Armor c={c} />
+                )}
+              </button>
+              <StatsVisibility c={c} snapshot={snapshot} perform={perform} iconOnly />
+            </div>
+          )
+        })}
+      </div>
+      {gm && marked.length ? (
+        groupDamage
+      ) : gm && editing === chosen.id ? (
+        <div className="compact-edit">
+          <button type="button" className="quiet" onClick={() => setEditing(undefined)}>
+            ← К карточке
+          </button>
+          {renderCard(chosen)}
+        </div>
+      ) : (
+        <article className="focus-card" key={chosen.id}>
+          <div className="focus-title">
+            <Portrait item={token(chosen)} />
+            <div>
+              <h3 title={chosen.name}>{chosen.name}</h3>
+              <span>
+                {chosen.faction === "npc" ? "Противник" : "Персонаж"} · Инициатива{" "}
+                {chosen.initiative ?? "—"}
+              </span>
+            </div>
+            {gm && (
+              <button
+                type="button"
+                className="edit-choice"
+                title="Редактировать участника"
+                aria-label={`Редактировать ${chosen.name}`}
+                onClick={() => {
+                  setPicked(chosen.id)
+                  setEditing(chosen.id)
+                }}
+              >
+                <SymbolIcon name="edit" />
+              </button>
+            )}
+          </div>
+          {hidden ? (
+            <div className="conceal-notice">
+              <SymbolIcon name="lock" />
+              ХП и КЗ скрыты мастером
+            </div>
+          ) : (
+            <dl className="focus-stats">
+              <div>
+                <dt>ХП</dt>
+                <dd>{hp ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Макс. ХП</dt>
+                <dd>{hp === null ? "—" : chosen.maxHp}</dd>
+              </div>
+              <div>
+                <dt>Врем. ХП</dt>
+                <dd>{temp ?? "—"}</dd>
+              </div>
+              <div className={chosen.temporaryAc ? "temporary" : ""}>
+                <dt>{chosen.temporaryAc ? "Врем. КЗ" : "КЗ"}</dt>
+                <dd>{ac}</dd>
+              </div>
+            </dl>
+          )}
+          <HealthBar c={chosen} hidden={hidden} />
+          {hidden ? (
+            <PrivateNotes
+              value={notes[chosen.id] ?? blank}
+              update={next => setNotes(old => ({ ...old, [chosen.id]: next }))}
+            />
+          ) : (
+            <>
+              {chosen.temporaryAc && (
+                <p className="temporary-ac-status">
+                  Осталось раундов {chosen.temporaryAc.remaining} · Основное КЗ{" "}
+                  {chosen.lss?.unavailable?.includes("ac") ? "—" : chosen.ac}
+                </p>
+              )}
+              {chosen.lss?.paused && <p>Синхронизация с LSS на паузе</p>}
+              {gm && <QuickHealth c={chosen} perform={perform} />}
+              <StatsVisibility c={chosen} snapshot={snapshot} perform={perform} />
+            </>
+          )}
+          <div className="compact-extras">
+            {!hidden && renderConditions(chosen)}
+            {chosen.tokenId && token(chosen) ? (
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => perform(openTokenDetails(snapshot, chosen.tokenId!))}
+              >
+                Данные токена
+              </button>
+            ) : (
+              !hidden &&
+              sheetId(chosen) && (
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => perform(openSheetWindow({ combatantId: chosen.id }))}
+                >
+                  Лист LSS ↗
+                </button>
+              )
+            )}
+          </div>
+        </article>
+      )}
+    </div>
+  )
+}

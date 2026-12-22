@@ -53,6 +53,18 @@ Choose a language for the room. Open the install page to copy the link, or use t
 
 Under **Combat settings**, the GM can choose the sort order, set how new tokens get their initiative, decide who can edit stats and let players advance turns. The GM can also hide NPC stats from players and toggle HP bars, AC shields and the turn marker separately.
 
+## Compact combat and hidden stats
+
+In Owlbear, the **GM** can choose **Compact combat → Enable compact combat** at the top of the panel. Only the GM controls combat in this mode. To switch back, select your name and choose **Return to shared register**. Your roster, turn and visibility choices stay in place.
+
+- **GM** — click the eye next to a combatant to hide or show their HP and AC. To apply damage or healing, select a combatant, enter an amount and click the corresponding button.
+- **Token owner** — you see your own stats. REcombat uses the player who placed the token on the Owlbear map to determine ownership. Keep this in mind if the GM placed the token for a player.
+- **Other players** — hidden stats appear as a bar without numbers or a shield. The bar turns red below 10% HP. You can enter your own HP and AC estimates on the card. They last until you close the panel and do not change combat data.
+
+Right-click a token and select **Token data · REcombat** to see available stats and conditions. Long Story Short checks access to the linked character sheet. When stats are hidden from a player, the card skips loading that sheet. A hooded portrait fills in for missing token images.
+
+Visibility applies to the REcombat interface. Exact values remain in the shared Owlbear scene and token data.
+
 ## Hit points and Armor Class
 
 Each token shows a **current / maximum HP** bar and an **AC** shield. The bar updates as the character takes damage or heals. It glows red below 10% HP. A blue overlay and a plus sign indicate temporary HP.

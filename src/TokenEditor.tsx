@@ -19,7 +19,7 @@ export interface TokenEditorProps {
   settings: Settings
   defaultFaction?: "pc" | "npc"
   disabled?: boolean
-  canLinkLss?: boolean
+  gm: boolean
   removed?: boolean
   inline?: boolean
   onSave: (patch: TokenProfilePatch, options?: { lssHpBase?: number }) => Promise<void>
@@ -34,7 +34,7 @@ export default function TokenEditor({
   settings,
   defaultFaction,
   disabled,
-  canLinkLss = true,
+  gm,
   removed = false,
   inline = false,
   onSave,
@@ -52,6 +52,7 @@ export default function TokenEditor({
   const linkedLss = !!initial.lss?.sync && initial.lss.provider === "character-api"
   const syncStopped = linkedLss && (removed || !!initial.lss?.paused)
   const unavailable = linkedLss ? initial.lss?.unavailable ?? [] : []
+  const canLinkLss = gm
   const roster = useLssRoster(canLinkLss)
   const selectedCharacter = normalizeLssLink(draft.lss)?.characterId.toLowerCase() ?? ""
   useEffect(() => {
@@ -224,6 +225,7 @@ export default function TokenEditor({
             Сторона
             <select
               aria-label="Сторона"
+              disabled={!gm && settings.hideNpcStats}
               value={draft.faction}
               onChange={event => change("faction", event.target.value as "pc" | "npc")}
             >

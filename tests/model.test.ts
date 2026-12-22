@@ -30,6 +30,48 @@ const op = (
 ): Operation => ({ ...command, schema: 1, clock, actorId, idempotencyId })
 
 describe("persistent combat operation reducer", () => {
+  it("preserves the GM's hidden token when an LSS participant replaces the local row", () => {
+    const hero = newLssParticipant(
+      { characterId: "65400000000000000000ab01", name: "Лис" },
+      "gm",
+    )
+    const local = { ...fighter("token:t"), tokenId: "t", statsHidden: true }
+    const entries = [
+      op({ kind: "add", combatant: local }, 1, "gm"),
+      op({ kind: "add", combatant: hero }, 2, "gm"),
+      op(
+        {
+          kind: "lssToken",
+          id: hero.id,
+          tokenId: "t",
+          base: tokenProfileFromCombatant(local),
+        },
+        3,
+        "gm",
+      ),
+      op({ kind: "patch", id: hero.id, patch: { hp: 9, maxHp: 12, ac: 17 } }, 4, "gm"),
+    ]
+    const state = reduceOperations(entries)
+    expect(state.combatants).toHaveLength(1)
+    expect(state.combatants[0]).toMatchObject({
+      id: hero.id,
+      tokenId: "t",
+      statsHidden: true,
+      hp: 9,
+      ac: 17,
+    })
+    expect(state.tokenProfiles.t.statsHidden).toBe(true)
+    const after = reduceOperations([
+      ...entries,
+      op({ kind: "patch", id: hero.id, patch: { statsHidden: false } }, 5, "gm"),
+      op(
+        { kind: "lssToken", id: hero.id, tokenId: "t", previousTokenId: "t", base: null },
+        6,
+        "gm",
+      ),
+    ])
+    expect(after.tokenProfiles.t.statsHidden).toBe(false)
+  })
   it("keeps a removed sheet out when a delayed automatic import is replayed, until manual restoration", () => {
     const characterId = "65400000000000000000ab01"
     const hero = newLssParticipant({ characterId, name: "Лис" }, "gm")

@@ -1,0 +1,279 @@
+html:has(.token-page),
+body:has(.token-page) {
+  background: transparent;
+  color-scheme: normal;
+}
+.token-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100dvh;
+  padding: 6px;
+  color-scheme: dark;
+}
+.token-page > :is(.token-info, .token-window, .token-fallback) {
+  background: #20211f;
+  border: 1px solid #494b45;
+  border-radius: 14px;
+  box-shadow: 0 10px 24px #0005;
+  overflow: auto;
+  width: min(100%, 440px);
+  max-height: 100%;
+  color: #eeede9;
+  scrollbar-width: thin;
+}
+.token-page > .token-window {
+  width: min(100%, 560px);
+}
+.token-page > .token-info.with-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.token-info iframe {
+  display: block;
+  width: 100%;
+  flex: 1 0 310px;
+  border: none;
+  background: #191a19;
+}
+.token-overview,
+.token-fallback {
+  padding: 20px;
+}
+.token-identity,
+.token-figures,
+.token-hp,
+.token-ac,
+.token-sheet-link,
+.token-locked,
+.token-effects,
+.token-effects li,
+.token-gm-actions,
+.token-gm-actions button,
+.token-fallback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.token-identity {
+  gap: 13px;
+}
+.token-identity .portrait {
+  width: 56px;
+  height: 56px;
+  border-width: 2px;
+}
+.token-identity .portrait:not(.unknown) {
+  border-color: #998867;
+}
+.token-person {
+  flex: 1;
+  min-width: 0;
+}
+.token-person h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.22;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.token-byline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  margin-top: 4px;
+  color: #c4c4bb;
+  font-size: 12px;
+}
+.token-byline span {
+  padding-left: 9px;
+  border-left: 1px solid #565850;
+}
+.token-byline b {
+  color: #f0dfbd;
+  font-variant-numeric: tabular-nums;
+}
+.token-byline em {
+  color: #f0ce84;
+  font-style: normal;
+}
+.token-info .token-dismiss,
+.token-fallback button {
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+  color: #cbc9bf;
+  padding: 0;
+  line-height: 1;
+  flex: none;
+}
+.token-dismiss {
+  align-self: flex-start;
+  margin: -4px -4px 0 0;
+}
+.token-vitals {
+  margin-top: 18px;
+}
+.token-figures,
+.token-sheet-link,
+.token-fallback {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.token-figures,
+.token-locked,
+.token-empty {
+  font-size: 13px;
+  color: #c4c4bb;
+}
+.token-figures {
+  font-variant-numeric: tabular-nums;
+}
+.token-hp {
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+.token-hp strong {
+  font-size: 23px;
+  font-weight: 650;
+  color: #f4f3ed;
+}
+.token-hp b,
+.token-boost {
+  color: #98d7ff;
+}
+.token-locked svg {
+  color: var(--gold);
+}
+.token-info .health-line {
+  height: 7px;
+  border-radius: 4px;
+  margin-top: 8px;
+}
+.token-effects {
+  list-style: none;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 14px 0 0;
+}
+.token-effects li {
+  font-size: 12px;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid #474b42;
+  color: #e2e4d7;
+  border-radius: 6px;
+  background: #2c302a;
+}
+.token-effects svg {
+  width: 15px;
+  height: 15px;
+}
+.token-effects span {
+  color: #aec8ae;
+}
+.token-gm-actions,
+.token-sheet-link {
+  border-top: 1px solid #3e403a;
+  margin-top: 17px;
+  padding-top: 14px;
+}
+.token-gm-actions {
+  flex-wrap: wrap;
+}
+.token-gm-actions button {
+  justify-content: center;
+}
+.token-sheet-link {
+  font-size: 13px;
+}
+.token-sheet-link span {
+  color: #c4c4bb;
+}
+.token-sheet-link a {
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.token-empty {
+  margin: 16px 0 0;
+}
+.token-fallback p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 740px) {
+  .with-sheet .token-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 0.75fr) auto;
+    align-items: center;
+    column-gap: 22px;
+    row-gap: 12px;
+    padding: 15px 20px;
+  }
+  .with-sheet .token-identity {
+    display: contents;
+  }
+  .with-sheet .token-identity .portrait {
+    grid-area: 1/1;
+  }
+  .with-sheet .token-person {
+    grid-area: 1/1;
+    margin-left: 70px;
+  }
+  .with-sheet .token-vitals {
+    grid-area: 1/2;
+    margin: 0;
+  }
+  .with-sheet .token-dismiss {
+    grid-area: 1/3;
+    align-self: center;
+    margin: 0;
+  }
+  .with-sheet .token-sheet-link {
+    grid-area: 2/2/3/4;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    justify-content: flex-end;
+    column-gap: 14px;
+  }
+  .with-sheet .token-gm-actions,
+  .with-sheet .token-effects {
+    grid-column: 1;
+    border: none;
+    padding: 0;
+    margin: 0;
+  }
+}
+@media (max-width: 400px) {
+  .token-overview {
+    padding: 14px;
+  }
+  .token-identity {
+    gap: 10px;
+  }
+  .token-identity .portrait {
+    width: 46px;
+    height: 46px;
+  }
+  .token-person h1 {
+    font-size: 18px;
+  }
+  .token-byline {
+    font-size: 11px;
+    gap: 2px 6px;
+  }
+  .token-byline span {
+    padding-left: 6px;
+  }
+  .token-gm-actions button {
+    padding-inline: 8px;
+    gap: 5px;
+  }
+}

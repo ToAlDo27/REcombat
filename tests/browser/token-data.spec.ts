@@ -161,7 +161,7 @@ test("a prepared token retains its LSS link, stats and initiative through adding
   ).toHaveCount(0)
 
   await rows(page).getByLabel("Параметры Северный волк", { exact: true }).click()
-  await rows(page).getByRole("button", { name: "Данные токена", exact: true }).click()
+  await rows(page).getByRole("button", { name: "Редактировать токен", exact: true }).click()
   await form.getByLabel("Бонус инициативы", { exact: true }).fill("5")
   await form.getByRole("button", { name: "Сохранить карточку", exact: true }).click()
   await page

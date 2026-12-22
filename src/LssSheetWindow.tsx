@@ -4,7 +4,20 @@ import { lssFrameUrl, normalizeLssLink } from "./lss"
 import { sheetId } from "./lssParticipants"
 import { readTokenProfile } from "./tokenData"
 import { SHEET_WINDOW_ID } from "./tokenWindowApi"
-import type { Snapshot } from "./types"
+import type { LssLink, Snapshot } from "./types"
+import { statsHidden } from "./visibility"
+
+export function LssSheetFrame({ name, link }: { name: string; link: LssLink }) {
+  return (
+    <iframe
+      title={"Лист LSS · " + name}
+      src={lssFrameUrl(link)}
+      sandbox="allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals"
+      allow="clipboard-write"
+      referrerPolicy="no-referrer"
+    />
+  )
+}
 
 export function LssSheetWindow({
   snapshot,
@@ -28,8 +41,7 @@ export function LssSheetWindow({
   const actor = snapshot.actor
   const hidden =
     actor?.role !== "GM" &&
-    ((item && !item.visible) ||
-      (snapshot.settings.hideNpcStats && profile?.faction === "npc"))
+    ((item && !item.visible) || (profile && statsHidden(snapshot, profile, item)))
   const unavailable =
     !profile ||
     hidden ||
@@ -62,13 +74,7 @@ export function LssSheetWindow({
         </button>
       </header>
       {valid ? (
-        <iframe
-          title={"Лист LSS · " + profile.name}
-          src={lssFrameUrl(link)}
-          sandbox="allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals"
-          allow="clipboard-write"
-          referrerPolicy="no-referrer"
-        />
+        <LssSheetFrame name={profile.name} link={link} />
       ) : (
         <p role="status">
           {!ready || (!opened && key && !unavailable)

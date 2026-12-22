@@ -99,12 +99,3 @@
   font-weight: 800;
   line-height: 1;
 }
-.token-tabs {
-  display: flex;
-  gap: 6px;
-  margin: 12px 0;
-}
-.token-tabs button[aria-pressed="true"] {
-  border-color: var(--gold);
-  color: var(--gold);
-}

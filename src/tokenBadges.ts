@@ -1,5 +1,6 @@
 import type { BoundingBox, Item, Path, Text } from "@owlbear-rodeo/sdk"
 import type { TemporaryAc } from "./types"
+import { isCriticalHp } from "./visibility"
 
 const rect = (x: number, y: number, w: number, h: number): Path["commands"] => [
   [0, x, y],
@@ -45,6 +46,7 @@ export function tokenBadges(
   showAc: boolean,
   active: boolean,
   base: (kind: string, position: Item["position"]) => Item,
+  barOnly = false,
 ): Item[] {
   const scale = Math.min(2.5, Math.max(0.35, box.width / 150))
   const items: Item[] = []
@@ -119,14 +121,14 @@ export function tokenBadges(
     items.push(label)
   }
   if (showHp || showAc) {
-    const x = box.center.x - 13 * scale,
+    const x = barOnly ? box.center.x : box.center.x - 13 * scale,
       y = box.max.y + 9 * scale
     if (showHp) {
       const fraction =
         values.hp !== null && values.maxHp !== null && values.maxHp > 0
           ? Math.max(0, Math.min(1, values.hp / values.maxHp))
           : null
-      const critical = fraction !== null && fraction < 0.1
+      const critical = isCriticalHp(fraction)
       const track = rect(-49, -8, 98, 16)
       if (critical)
         path("critical-glow", x, y, track, "#ff2929", "#ff3232", 8, 1000, 0.28)
@@ -152,7 +154,7 @@ export function tokenBadges(
           1002,
         )
       const temp = values.tempHp ?? 0
-      if (temp > 0 && values.maxHp !== null && values.maxHp > 0) {
+      if (!barOnly && temp > 0 && values.maxHp !== null && values.maxHp > 0) {
         // A separate strip inside the bar stays visible even when base HP is full.
         path(
           "temp-hp-fill",
@@ -174,7 +176,8 @@ export function tokenBadges(
           : temp > 0
             ? " +" + temp
             : "")
-      text("hp-value", health, x, y, 96, 16, Math.min(13, 145 / health.length))
+      if (!barOnly)
+        text("hp-value", health, x, y, 96, 16, Math.min(13, 145 / health.length))
     }
     if (showAc) {
       const sx = showHp ? x + 66 * scale : box.center.x

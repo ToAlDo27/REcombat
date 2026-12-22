@@ -536,6 +536,33 @@ describe("concurrent scene-backed CombatStore", () => {
     expect(hub.metadata).toEqual({})
   })
 
+  it("reserves visibility for the GM even for owners with shared editing rights", async () => {
+    const hub = new SceneHub()
+    hub.items[0].createdUserId = "player"
+    const gm = await makeStore(hub.client("gm", "GM"))
+    const player = await makeStore(hub.client("player"))
+    await gm.addTokens([hub.items[0]])
+    await gm.dispatch({ kind: "patch", id: "token:a", patch: { statsHidden: true } })
+    const base = player.getSnapshot().tokenProfiles.a
+    const writes = hub.writes.length
+    const denied: Command[] = [
+      { kind: "patch", id: "token:a", patch: { statsHidden: false } },
+      { kind: "patch", id: "token:a", patch: { ownerId: "other" } },
+      { kind: "token", tokenId: "a", base, patch: { statsHidden: false } },
+      { kind: "token", tokenId: "b", base: { ...base, statsHidden: false }, patch: {} },
+      {
+        kind: "add",
+        combatant: { ...base, id: "new", ownerId: "player", statsHidden: false },
+      },
+      { kind: "settings", patch: { showAc: true, showHp: true, hideNpcStats: false } },
+    ]
+    for (const command of denied) await expect(player.dispatch(command)).rejects.toThrow()
+    await expect(player.saveTokenProfile("a", { statsHidden: false })).rejects.toThrow()
+    expect(hub.writes).toHaveLength(writes)
+    await player.dispatch({ kind: "hp", id: "token:a", delta: -2 })
+    expect(gm.getSnapshot().tokenProfiles.a).toMatchObject({ statsHidden: true, hp: 8 })
+  })
+
   it("enforces role/edit settings and ignores hidden tokens for players", async () => {
     const hub = new SceneHub()
     hub.items.push(token("hidden", false))

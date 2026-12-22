@@ -21,6 +21,10 @@ const finite = (value: unknown, min: number, max = 1_000_000): value is number =
 export function normalizeTokenPatch(value: unknown): TokenProfilePatch | null {
   if (!record(value)) return null
   const result: TokenProfilePatch = {}
+  if (own(value, "statsHidden")) {
+    if (typeof value.statsHidden !== "boolean") return null
+    result.statsHidden = value.statsHidden
+  }
   if (own(value, "name")) {
     if (
       typeof value.name !== "string" ||
@@ -118,13 +122,16 @@ export function normalizeTokenProfile(value: unknown): TokenProfile | null {
     : null
 }
 
+export function storedTokenProfile(item: Item) {
+  const stored = item.metadata?.[TOKEN_DATA_KEY]
+  return record(stored) && stored.schema === 1 ? normalizeTokenProfile(stored) : null
+}
+
 export function readTokenProfile(
   item: Item,
   faction: TokenProfile["faction"] = "npc",
 ): TokenProfile {
-  const stored = item.metadata?.[TOKEN_DATA_KEY]
-  const profile =
-    record(stored) && stored.schema === 1 ? normalizeTokenProfile(stored) : null
+  const profile = storedTokenProfile(item)
   const base: TokenProfile = profile ?? {
     name: (item.name || "Без имени").slice(0, 200),
     hp: 10,
@@ -145,6 +152,7 @@ export function readTokenProfile(
 export function tokenProfileFromCombatant(combatant: Combatant): TokenProfile {
   const { name, hp, maxHp, ac, bonus, initiative, faction, rollMode, lss } = combatant
   return {
+    ...(combatant.statsHidden !== undefined ? { statsHidden: combatant.statsHidden } : {}),
     name,
     hp,
     maxHp,

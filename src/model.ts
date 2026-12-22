@@ -54,13 +54,15 @@ export function canEdit(
   return (
     !!actor &&
     (actor.role === "GM" ||
-      settings.playerEdit === "all" ||
-      combatant.ownerId === actor.id)
+      (!settings.gmMode &&
+        (settings.playerEdit === "all" || combatant.ownerId === actor.id)))
   )
 }
 
 export function canControl(actor: Actor | null, settings: Settings): boolean {
-  return !!actor && (actor.role === "GM" || settings.playersCanAdvance)
+  return (
+    !!actor && (actor.role === "GM" || (!settings.gmMode && settings.playersCanAdvance))
+  )
 }
 
 function compareText(a: string, b: string): number {
@@ -197,6 +199,7 @@ function settingsPatch(value: unknown): Partial<Settings> | null {
     result.tokenInitiative = value.tokenInitiative
   }
   for (const key of [
+    "gmMode",
     "reverse",
     "showHp",
     "showAc",
@@ -664,13 +667,21 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         if (!op.base && op.tokenId !== c.tokenId) break
         if (c.tokenId) {
           const previous = beforeBinding.get(c.tokenId) ?? profiles.get(c.tokenId)
-          if (previous) profiles.set(c.tokenId, { ...previous, lss: null })
+          if (previous)
+            profiles.set(c.tokenId, {
+              ...previous,
+              ...(c.statsHidden !== undefined ? { statsHidden: c.statsHidden } : {}),
+              lss: null,
+            })
           beforeBinding.delete(c.tokenId)
           removed.add(c.tokenId)
           delete c.tokenId
         }
         if (!op.base || !target) break
         beforeBinding.set(op.tokenId, target)
+        // Linking a sheet must not disclose a previously hidden token or character.
+        if (target.statsHidden !== undefined)
+          c.statsHidden = c.statsHidden || target.statsHidden
         if (
           sheetId(target) === sheetId(c) &&
           (target.lss?.snapshotVersion ?? -1) > (c.lss?.snapshotVersion ?? -1)

@@ -5,10 +5,11 @@ import OBR, {
   type Item,
 } from "@owlbear-rodeo/sdk"
 import { store, type CombatStore } from "./store"
-import { openTokenWindow } from "./tokenWindowApi"
+import { openTokenDetails, openTokenWindow } from "./tokenWindowApi"
 import { readTokenProfile, TOKEN_DATA_KEY } from "./tokenData"
 import { sheetId } from "./lssParticipants"
 import { PREFIX } from "./types"
+import { statsHidden } from "./visibility"
 
 export const TOKEN_MENU_IDS = {
   add: `${PREFIX}/add-token`,
@@ -128,8 +129,8 @@ export function startTokenContextMenus(
       id: TOKEN_MENU_IDS.data,
       icons: [{ icon, label: "Данные токена · REcombat", filter: tokenFilter(true) }],
       onClick: action(async context => {
-        const { items } = currentTokens(context)
-        await openWindow(items[0].id, "data")
+        const { snapshot, items } = currentTokens(context)
+        await openTokenDetails(snapshot, items[0].id, openWindow)
       }),
     },
     {
@@ -167,12 +168,7 @@ export function startTokenContextMenus(
           snapshot.combatants.find(row => row.tokenId === token.id) ??
           snapshot.tokenProfiles[token.id] ??
           readTokenProfile(token)
-        if (
-          !sheetId(profile) ||
-          (snapshot.actor?.role !== "GM" &&
-            snapshot.settings.hideNpcStats &&
-            profile.faction === "npc")
-        )
+        if (!sheetId(profile) || statsHidden(snapshot, profile, token))
           throw new Error("Лист этого персонажа недоступен.")
         await openWindow(token.id, "sheet")
       }),

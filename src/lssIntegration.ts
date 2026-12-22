@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { canEdit } from "./model"
+import { statsHidden } from "./visibility"
 import { lssTarget } from "./lssParticipants"
 import { readTokenProfile } from "./tokenData"
 import type { CombatStore } from "./store"
@@ -79,11 +80,12 @@ export async function applyLinkedInitiative(
       (c.lss.paused && provider !== "character-api") ||
       (provider !== undefined && c.lss.provider !== provider) ||
       (provider !== undefined && (!target || !isApproved(target, characterId))) ||
-      c.lss.characterId.toLowerCase() !== characterId.toLowerCase() ||
-      !canEdit(c, current.actor, current.settings) ||
-      (elect && !isWriter(current, actor => canEdit(c, actor, current.settings)))
+      c.lss.characterId.toLowerCase() !== characterId.toLowerCase()
     )
       continue
+    const eligible = (actor: Actor) =>
+      canEdit(c, actor, current.settings) && !statsHidden({ ...current, actor }, c)
+    if (!eligible(current.actor) || (elect && !isWriter(current, eligible))) continue
     await store.dispatch(
       {
         kind: "patch",
@@ -122,7 +124,9 @@ export async function applyLinkedInitiative(
       continue
     const eligible = (actor: Actor) =>
       actor.role === "GM" ||
-      (item.visible &&
+      (!current.settings.gmMode &&
+        item.visible &&
+        !statsHidden({ ...current, actor }, profile, item) &&
         (current.settings.playerEdit !== "own" || item.createdUserId === actor.id))
     if (!eligible(current.actor) || (elect && !isWriter(current, eligible))) continue
     await store.dispatch(

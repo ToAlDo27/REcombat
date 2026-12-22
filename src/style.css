@@ -713,47 +713,9 @@ a:hover {
 .token-window .brand {
   padding-bottom: 12px;
 }
-.token-window .brand > button {
+.token-window .brand > button:last-child {
   margin-left: auto;
   font-size: 22px;
-}
-.token-window .brand div {
-  min-width: 0;
-}
-.token-window .brand div > span {
-  overflow-wrap: anywhere;
-}
-.token-tabs {
-  display: flex;
-  gap: 6px;
-  margin: 15px 0;
-}
-.token-tabs button {
-  flex: 1;
-  font-size: 11px;
-}
-.token-tabs button[aria-pressed="true"] {
-  border-color: var(--gold);
-  color: var(--gold);
-  background: #332b1d;
-}
-.token-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel);
-}
-.token-summary span {
-  font-size: 11px;
-  color: var(--muted);
-}
-.token-summary b {
-  color: #eef1f7;
-  font-size: 15px;
-  margin-left: 5px;
 }
 .token-battle-actions {
   display: flex;

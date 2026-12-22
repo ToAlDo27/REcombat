@@ -294,7 +294,7 @@ test("the GM's mocked LSS stream and commands synchronize HP and initiative for 
   expect(commands.filter(type => type === "health.damage")).toHaveLength(2)
   expect(commands.filter(type => type === "health.heal")).toHaveLength(1)
   await rows(gm).getByLabel("Параметры Гоблин").click()
-  await rows(gm).getByRole("button", { name: "Данные токена" }).click()
+  await rows(gm).getByRole("button", { name: "Редактировать токен" }).click()
   const tokenForm = gm.getByRole("form", { name: "Карточка токена Гоблин" })
   await tokenForm.getByLabel("Текущие ХП", { exact: true }).fill("14")
   hp = 20

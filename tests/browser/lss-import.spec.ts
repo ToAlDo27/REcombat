@@ -25,8 +25,10 @@ const read = (page: Page): Promise<Snapshot> =>
   page.evaluate(async () => (await import("/src/store.ts")).store.getSnapshot())
 const participant = async (page: Page, id: string) =>
   (await read(page)).combatants.find(c => c.id === "lss:" + id)
-const send = (page: Page, type: string, data: unknown) =>
-  page.evaluate(
+const send = async (page: Page, type: string, data: unknown) => {
+  // Loading the background module starts the connection asynchronously.
+  await page.waitForFunction(() => "__sendLssEvent" in window)
+  await page.evaluate(
     ({ type, data }) => {
       const source = window as Window & {
         __sendLssEvent: (type: string, data: unknown) => void
@@ -35,6 +37,7 @@ const send = (page: Page, type: string, data: unknown) =>
     },
     { type, data },
   )
+}
 const open = async (page: Page, id: string) => {
   await page.evaluate(async id => {
     const win = window as Window & {

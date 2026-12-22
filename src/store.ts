@@ -1,4 +1,5 @@
 import { sameData } from "./sameData"
+import { statsHidden } from "./visibility"
 import OBR, { type Item, type Metadata, type Player } from "@owlbear-rodeo/sdk"
 import {
   canControl,
@@ -95,6 +96,7 @@ interface StoreOptions {
 }
 
 const operationPrefix = `${PREFIX}/op/`
+const gmVisibilityMessage = "Только мастер может менять видимость ХП и КЗ."
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Не удалось сохранить изменения в сцене."
 const asActor = ({ id, connectionId, name, role, color }: Player): Actor => ({
@@ -334,6 +336,16 @@ export class CombatStore {
     if (item && (item.type !== "IMAGE" || !["CHARACTER", "MOUNT"].includes(item.layer)))
       throw new Error("Выберите токен персонажа в текущей сцене.")
     if (actor.role !== "GM" && item && !item.visible) throw new Error("Токен недоступен.")
+    if (
+      actor.role !== "GM" &&
+      item &&
+      statsHidden(
+        state,
+        state.tokenProfiles[tokenId] ?? readTokenProfile(item, "pc"),
+        item,
+      )
+    )
+      throw new Error("ХП и КЗ скрыты мастером")
     if (actor.role !== "GM" && state.settings.playerEdit === "own") {
       if (!item) throw new Error("Выберите токен персонажа в текущей сцене.")
       if (item.createdUserId !== actor.id)
@@ -343,6 +355,34 @@ export class CombatStore {
 
   private authorize(command: Command, actor: Actor): void {
     const state = this.snapshot
+    if (actor.role !== "GM") {
+      if (state.settings.gmMode) throw new Error("Боем управляет только мастер.")
+      if (
+        ((command.kind === "patch" || command.kind === "token") &&
+          (command.patch.statsHidden !== undefined ||
+            (state.settings.hideNpcStats && command.patch.faction !== undefined))) ||
+        (command.kind === "patch" && command.patch.ownerId !== undefined)
+      )
+        throw new Error(gmVisibilityMessage)
+      // Registration and initial token writes carry whole profiles. Only copy
+      // the GM's existing visibility, never accept a new override from a player.
+      if (command.kind === "add" || command.kind === "token") {
+        const tokenId =
+          command.kind === "add" ? command.combatant.tokenId : command.tokenId
+        const item = tokenId ? state.items.find(i => i.id === tokenId) : undefined
+        const saved = tokenId
+          ? state.tokenProfiles[tokenId] ?? (item && readTokenProfile(item, "pc"))
+          : undefined
+        const supplied = command.kind === "add" ? command.combatant : command.base
+        if (
+          supplied.statsHidden !== saved?.statsHidden ||
+          (state.settings.hideNpcStats && saved && saved.faction !== supplied.faction)
+        )
+          throw new Error(gmVisibilityMessage)
+        if (saved && statsHidden(state, saved, item))
+          throw new Error("ХП и КЗ скрыты мастером")
+      }
+    }
     if (command.kind === "lssState") {
       if (actor.role !== "GM") throw new Error("Привязку может менять только ведущий.")
       const row = state.combatants.find(c => c.id === command.id)
@@ -394,18 +434,8 @@ export class CombatStore {
           { kind: "token", tokenId: target.tokenId, base: target.base, patch: {} },
           actor,
         )
-        const c = state.combatants.find(row => row.tokenId === target.tokenId)
-        if (
-          actor.role !== "GM" &&
-          state.settings.hideNpcStats &&
-          (c?.faction ?? target.base.faction) === "npc"
-        )
-          throw new Error("Состояния NPC скрыты ведущим.")
       } else {
         this.authorize({ kind: "patch", id: target.id, patch: {} }, actor)
-        const c = state.combatants.find(row => row.id === target.id)
-        if (actor.role !== "GM" && state.settings.hideNpcStats && c?.faction === "npc")
-          throw new Error("Состояния NPC скрыты ведущим.")
       }
       return
     }
@@ -447,7 +477,7 @@ export class CombatStore {
             ((c.tokenId &&
               lssTarget(c, state.items) !== c.id &&
               !state.items.some(item => item.id === c.tokenId && item.visible)) ||
-              (c.faction === "npc" && state.settings.hideNpcStats)))
+              statsHidden(state, c)))
         )
           throw new Error(
             command.kind === "removeMany"
@@ -458,6 +488,7 @@ export class CombatStore {
     } else if (command.kind !== "add") {
       const combatant = state.combatants.find(c => c.id === command.id)
       if (!combatant) throw new Error("Участник уже удалён из боя.")
+      if (statsHidden(state, combatant)) throw new Error("ХП и КЗ скрыты мастером")
       if (!canEdit(combatant, actor, state.settings))
         throw new Error("Редактировать можно только своих участников.")
     } else {
@@ -1237,7 +1268,10 @@ export class CombatStore {
       combatant.lss.provider === "character-api"
     ) {
       const actor = this.requireActor()
-      if (!canEdit(combatant, actor, this.snapshot.settings))
+      if (
+        statsHidden(this.snapshot, combatant) ||
+        !canEdit(combatant, actor, this.snapshot.settings)
+      )
         throw new Error("Редактировать можно только своих участников.")
       await requestLssAction(this, lssTarget(combatant, this.snapshot.items)!, {
         type: "initiative.roll",

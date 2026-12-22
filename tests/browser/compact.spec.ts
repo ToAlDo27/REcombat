@@ -1,0 +1,323 @@
+import { expect, test, type Page } from "@playwright/test"
+import type { Image } from "@owlbear-rodeo/sdk"
+import { SharedScene, add, edit, type MockWindow } from "./room"
+
+const wolf: Image = {
+  id: "prepared-wolf",
+  type: "IMAGE",
+  name: "Волк",
+  layer: "CHARACTER",
+  position: { x: 300, y: 300 },
+  rotation: 0,
+  scale: { x: 1, y: 1 },
+  zIndex: 1,
+  visible: true,
+  locked: false,
+  metadata: {},
+  createdUserId: "Мастер",
+  lastModifiedUserId: "Мастер",
+  lastModified: "2026-11-16T00:00:00.000Z",
+  image: {
+    width: 150,
+    height: 150,
+    mime: "image/png",
+    url: "./icon.svg",
+  },
+  grid: { dpi: 150, offset: { x: 0, y: 0 } },
+}
+
+function token(id: string, name: string, owner: string, initiative: number): Image {
+  return {
+    ...wolf,
+    id,
+    name,
+    createdUserId: owner,
+    metadata: {
+      "com.toaldo27.recombat/token": {
+        schema: 1,
+        name,
+        initiative,
+        faction: owner === "Мастер" ? "npc" : "pc",
+        hp: 30,
+        maxHp: 40,
+        tempHp: 5,
+        ac: 16,
+        bonus: 0,
+      },
+    },
+  }
+}
+
+const row = (p: Page, name: string) => p.locator(".row-info").filter({ hasText: name })
+const overlays = (p: Page, id: string) =>
+  p.evaluate(
+    tokenId =>
+      (window as MockWindow).__obrMock.local
+        .filter(i => i.attachedTo === tokenId)
+        .map(i => i.name),
+    id,
+  )
+
+async function enable(gm: Page) {
+  await gm.getByRole("button", { name: "Компактный бой" }).click()
+  await gm.getByRole("button", { name: "Включить компактный бой" }).click()
+  await expect(gm.locator(".tracker.compact")).toBeVisible()
+}
+
+test("the unknown portrait covers missing and broken images and yields to the real token", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  const hero = token("hero", "Эйра", "Лена", 19)
+  scene.items = [hero]
+  await context.route("**/missing-portrait.webp", route => route.fulfill({ status: 404 }))
+  const gm = await scene.page(context, "Мастер", "GM")
+  const viewer = await scene.page(context, "Лена")
+  await add(gm, "Странник")
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.selection = ["hero"]
+  })
+  await gm.getByRole("button", { name: /Выделенные токены/ }).click()
+  await expect(gm.locator(".combatant")).toHaveCount(2)
+  await enable(gm)
+  for (const p of [gm, viewer]) {
+    const stranger = row(p, "Странник")
+    await stranger.click()
+    await expect(stranger.locator(".portrait img")).toHaveAttribute(
+      "src",
+      /unknown-portrait\.webp/,
+    )
+    const portrait = p.locator(".focus-card .portrait img")
+    await expect(portrait).toHaveAttribute("src", /unknown-portrait\.webp/)
+    await expect
+      .poll(() => portrait.evaluate(img => (img as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0)
+    await row(p, "Эйра").click()
+    await expect(portrait).toHaveAttribute("src", "./icon.svg")
+  }
+  const writes = scene.writes.length
+  const refresh = (url: string) =>
+    viewer.evaluate(
+      items => {
+        const mock = (window as MockWindow).__obrMock
+        mock.receiveItems(items)
+      },
+      [{ ...hero, image: { ...hero.image, url } }],
+    )
+  const images = viewer
+    .locator(".compact-rows .row-info, .focus-card")
+    .filter({ hasText: "Эйра" })
+    .locator(".portrait img")
+  await refresh("./missing-portrait.webp")
+  await expect(images).toHaveCount(2)
+  for (const img of await images.all())
+    await expect(img).toHaveAttribute("src", /unknown-portrait\.webp/)
+  await refresh("./icon.svg")
+  for (const img of await images.all())
+    await expect(img).toHaveAttribute("src", "./icon.svg")
+  expect(scene.writes).toHaveLength(writes)
+  expect(scene.errors).toEqual([])
+})
+
+test("hidden HP glows below 10% and returns to green at 10% without exposing values", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  const name = "Костяной король"
+  scene.items = [token("boss", name, "Мастер", 17)]
+  const gm = await scene.page(context, "Мастер", "GM")
+  const viewer = await scene.page(context, "Игрок")
+  await viewer.evaluate(async () => {
+    await import("/src/background.ts")
+  })
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.selection = ["boss"]
+  })
+  await gm.getByRole("button", { name: /Выделенные токены/ }).click()
+  await expect(gm.locator(".combatant")).toHaveCount(1)
+  await enable(gm)
+  await gm.getByRole("button", { name: "Скрыть ХП и КЗ · Костяной король" }).click()
+  const bar = row(viewer, name).locator(".health-line i")
+  const map = async () => (await overlays(viewer, "boss")).sort()
+  const masked = ["REcombat · hp-fill", "REcombat · hp-track"]
+  await expect.poll(map).toEqual(masked)
+  // Damage first absorbs 5 temporary HP, then takes the boss from 30 to 3 of 40.
+  await gm.getByLabel("Количество ХП").fill("32")
+  await gm.getByRole("button", { name: "Урон", exact: true }).click()
+  await expect(row(gm, name)).toContainText("3/40")
+  await expect(row(viewer, name)).not.toContainText("3/40")
+  await expect(bar).toHaveCSS("background-color", "rgb(239, 73, 64)")
+  await expect(viewer.locator(".focus-card .health-line.critical")).toBeVisible()
+  await expect.poll(map).toEqual(["REcombat · critical-glow", ...masked])
+  await gm.getByLabel("Количество ХП").fill("1")
+  await gm.getByRole("button", { name: "Лечение", exact: true }).click()
+  await expect(row(gm, name)).toContainText("4/40")
+  await expect(bar).toHaveCSS("background-color", "rgb(144, 199, 162)")
+  await expect(viewer.locator(".focus-card .health-line.critical")).toHaveCount(0)
+  await expect.poll(map).toEqual(masked)
+  expect(scene.errors).toEqual([])
+})
+
+test("GM compact view, owner exception, local notes and masked token overlays stay in sync", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [
+    token("hero", "Эйра", "Лена", 19),
+    token("boss", "Костяной король", "Мастер", 17),
+  ]
+  const gm = await scene.page(context, "Мастер", "GM")
+  const owner = await scene.page(context, "Лена")
+  const other = await scene.page(context, "Мирон")
+  for (const p of [owner, other])
+    await p.evaluate(async () => {
+      await import("/src/background.ts")
+    })
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.selection = ["hero", "boss"]
+  })
+  await gm.getByRole("button", { name: /Выделенные токены/ }).click()
+  await expect(gm.locator(".combatant")).toHaveCount(2)
+  await enable(gm)
+  await gm.getByRole("button", { name: "Скрыть ХП и КЗ · Эйра" }).click()
+  await gm.getByRole("button", { name: "Скрыть ХП и КЗ · Костяной король" }).click()
+  await expect(row(owner, "Эйра")).toContainText("30/40 +5")
+  await expect(owner.locator(".row-visibility,.hide-switch")).toHaveCount(0)
+  await expect(row(other, "Эйра")).not.toContainText("30/40")
+  await expect(row(owner, "Костяной король").locator(".armor-icon")).toHaveCount(0)
+  await gm.getByRole("button", { name: "Игроки и режим боя" }).click()
+  await expect(gm.locator(".room-users .room-user:visible")).toHaveCount(3)
+  await gm.getByRole("button", { name: "Закрыть", exact: true }).click()
+  await expect.poll(() => overlays(owner, "hero")).toContain("REcombat · hp-value")
+  await expect
+    .poll(() => overlays(other, "hero"))
+    .toEqual(["REcombat · hp-track", "REcombat · hp-fill"])
+  for (const p of [gm, owner, other]) await row(p, "Костяной король").click()
+  await expect(owner.locator(".focus-card")).not.toContainText("30")
+  await expect(
+    owner.locator(".add-manual,.row-visibility,.turn-controls,.edit-choice"),
+  ).toHaveCount(0)
+  await owner.getByLabel("Моя оценка ХП").fill("25")
+  await owner.getByLabel("Моя оценка КЗ").fill("14")
+  await expect(other.getByLabel("Моя оценка КЗ")).toHaveValue("")
+  await gm.getByLabel("Количество ХП").fill("15")
+  await gm.getByRole("button", { name: "Урон", exact: true }).click()
+  await expect(row(gm, "Костяной король")).toContainText("20/40")
+  await expect(row(gm, "Костяной король")).not.toContainText("+5")
+  await expect(row(owner, "Костяной король").locator(".health-line i")).toHaveAttribute(
+    "style",
+    /50%/,
+  )
+  await expect(owner.getByLabel("Моя оценка ХП")).toHaveValue("25")
+  await gm.getByLabel("Количество ХП").fill("3")
+  await gm.getByRole("button", { name: "Лечение", exact: true }).click()
+  await expect(row(gm, "Костяной король")).toContainText("23/40")
+  await gm.getByRole("switch", { name: "Скрыть ХП и КЗ от игроков" }).click()
+  await expect(row(other, "Костяной король")).toContainText("23/40")
+  await expect.poll(() => overlays(owner, "boss")).toContain("REcombat · shield-value")
+  await expect(owner.getByLabel("Моя оценка ХП")).toHaveCount(0)
+  const blocked = await owner.evaluate(async () => {
+    const { store } = await import("/src/store.ts")
+    return Promise.all(
+      [
+        store.addManual("Пират"),
+        store.dispatch({ kind: "hp", id: "token:hero", delta: -5 }),
+        store.startCombat(),
+      ].map(action =>
+        action.then(
+          () => false,
+          () => true,
+        ),
+      ),
+    )
+  })
+  expect(blocked).toEqual([true, true, true])
+  await other.evaluate(() => (window as MockWindow).__obrMock.setPlayerRole("GM"))
+  await expect(row(other, "Эйра")).toContainText("30/40")
+  await expect(other.locator(".edit-choice")).toBeVisible()
+  await other.evaluate(() => (window as MockWindow).__obrMock.setPlayerRole("PLAYER"))
+  await expect(row(other, "Эйра")).not.toContainText("30/40")
+  await expect(other.locator(".edit-choice")).toHaveCount(0)
+  await gm.reload()
+  await expect(gm.locator(".compact-rows .row-info")).toHaveCount(2)
+  await expect(gm.getByRole("button", { name: "Показать ХП и КЗ · Эйра" })).toBeVisible()
+  await gm.getByRole("button", { name: "Игроки и режим боя" }).click()
+  await gm.getByRole("button", { name: "Вернуться к общему регистру" }).click()
+  const hero = other.getByTestId("combatant-token:hero")
+  await expect(hero.locator(".hidden-stats")).toBeVisible()
+  await expect(hero.locator(".health-line i")).toHaveAttribute("style", /75%/)
+  await expect(hero.getByLabel("ХП Эйра", { exact: true })).toHaveCount(0)
+  await expect(owner.getByLabel("ХП Эйра", { exact: true })).toHaveValue("30")
+  for (const player of [other, owner]) {
+    await expect(player.locator(".row-visibility,.hide-switch")).toHaveCount(0)
+    await expect(player.getByLabel("ХП на токенах", { exact: true })).toHaveCount(0)
+    await expect(player.getByLabel("КЗ на токенах", { exact: true })).toHaveCount(0)
+  }
+  await other.getByRole("button", { name: /Выбрать из сцены/ }).click()
+  await expect(other.getByRole("button", { name: "Настроить токен Эйра" })).toHaveCount(0)
+  await expect
+    .poll(() => overlays(other, "hero"))
+    .toEqual(["REcombat · hp-track", "REcombat · hp-fill"])
+  const gmCard = gm.getByTestId("combatant-token:hero")
+  await gmCard.locator("summary").click()
+  await gmCard.getByRole("switch", { name: "Скрыть ХП и КЗ от игроков" }).click()
+  await expect(hero.getByLabel("ХП Эйра", { exact: true })).toHaveValue("30")
+  await expect.poll(() => overlays(other, "hero")).toContain("REcombat · shield-value")
+  expect(scene.errors).toEqual([])
+})
+
+test("compact editor, group selection, stable turns and return to shared register", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [
+    token("hero", "Эйра", "Лена", 19),
+    token("boss", "Король " + "ОченьДлинноеИмя".repeat(7), "Мастер", 17),
+  ]
+  const gm = await scene.page(context, "Мастер", "GM")
+  await enable(gm)
+  await gm.evaluate(() => {
+    const mock = (window as MockWindow).__obrMock
+    mock.selection = ["hero", "boss"]
+  })
+  await gm.getByRole("button", { name: /Выделенные токены/ }).click()
+  await gm.getByRole("button", { name: "Редактировать Эйра" }).click()
+  await edit(gm, "Инициатива Эйра", "20")
+  await gm.getByRole("button", { name: "← К карточке" }).click()
+  await expect(row(gm, "Эйра")).toContainText("20")
+  await gm.getByRole("button", { name: /Начать бой/ }).click()
+  const next = gm.getByRole("button", { name: /Следующий ход/ })
+  for (const width of [520, 400, 320, 300]) {
+    await gm.setViewportSize({ width, height: 680 })
+    const before = await next.boundingBox()
+    for (let i = 0; i < 2; i++) {
+      await next.click()
+      await expect(gm.locator(".sync")).toHaveText("● Сохранено")
+      expect(await next.boundingBox()).toEqual(before)
+      expect(
+        await gm
+          .locator(".tracker-content,.compact-rows")
+          .evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth + 1)),
+      ).toBe(true)
+    }
+  }
+  const all = gm.getByLabel("Выбрать всех", { exact: true })
+  const position = await all.boundingBox()
+  await all.check()
+  expect(await all.boundingBox()).toEqual(position)
+  await expect(gm.locator(".compact-check:checked")).toHaveCount(2)
+  await expect(gm.locator(".quick-health")).toHaveCount(0)
+  await gm.getByLabel("Урон", { exact: true }).fill("8")
+  await gm.getByRole("button", { name: "По отметкам (2)" }).click()
+  await expect(row(gm, "Эйра")).toContainText("27/40")
+  await expect(row(gm, "Король")).toContainText("27/40")
+  await gm.getByRole("button", { name: "Убрать из боя", exact: true }).click()
+  await gm.getByRole("button", { name: "Отмена", exact: true }).click()
+  await gm.getByRole("button", { name: "Игроки и режим боя" }).click()
+  await gm.getByRole("button", { name: "Вернуться к общему регистру" }).click()
+  await expect(gm.locator(".combatant")).toHaveCount(2)
+  expect(scene.errors).toEqual([])
+})

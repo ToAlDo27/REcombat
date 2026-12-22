@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk"
-import { PREFIX } from "./types"
+import { PREFIX, type Snapshot } from "./types"
+import { tokenView } from "./tokenView"
 import { openConditionWindow } from "./conditionWindowApi"
 
 export const TOKEN_WINDOW_ID = `${PREFIX}/token-window`
@@ -16,10 +17,20 @@ export async function openSheetWindow(
   await OBR.modal.open({ id: SHEET_WINDOW_ID, url: url.href, width: 1080, height: 880 })
 }
 
-/** A dedicated modal keeps token editing available with the tracker closed. */
+export function openTokenDetails(
+  snapshot: Snapshot,
+  tokenId: string,
+  open = openTokenWindow,
+) {
+  return tokenView(snapshot, tokenId)?.embed
+    ? open(tokenId, "data", true)
+    : open(tokenId, "data")
+}
+
 export async function openTokenWindow(
   tokenId: string,
   tab: "data" | "conditions" | "lss" | "sheet" = "data",
+  wide = false,
 ): Promise<void> {
   if (tab === "conditions") return openConditionWindow({ tokenId })
   if (tab === "sheet") return openSheetWindow({ tokenId })
@@ -29,7 +40,8 @@ export async function openTokenWindow(
   await OBR.modal.open({
     id: TOKEN_WINDOW_ID,
     url: url.href,
-    width: tab === "lss" ? 460 : 560,
+    width: tab === "lss" ? 460 : wide ? 1080 : 560,
+    ...(tab === "data" ? { hidePaper: true } : {}),
     height: tab === "lss" ? 526 : 820,
   })
 }

@@ -46,6 +46,7 @@ const itemsListeners = new Set<Handler<Item[]>>()
 const localListeners = new Set<Handler<Item[]>>()
 const readyListeners = new Set<Handler<boolean>>()
 const partyListeners = new Set<Handler<Player[]>>()
+const playerListeners = new Set<Handler<Player>>()
 const subscribedChannels = new Set<string>()
 const broadcasts = new Map<
   string,
@@ -105,6 +106,10 @@ const state = {
   modalOpens: [] as Modal[],
   modalCloses: [] as string[],
   players: [] as Player[],
+  setPlayerRole: (next: Player["role"]) => {
+    player.role = next
+    playerListeners.forEach(fn => fn(clone(player)))
+  },
   clickContextMenu: async (id: string, itemIds: string[]) => {
     const menu = state.contextMenus.find(menu => menu.id === id)
     if (!menu?.onClick) throw new Error(`Unknown context menu: ${id}`)
@@ -244,12 +249,15 @@ const OBR = {
     id: client,
     getId: async () => client,
     getConnectionId: async () => client,
-    getRole: async () => role,
+    getRole: async () => player.role,
     getName: async () => client,
     getColor: async () => player.color,
     getSelection: async () => state.selection,
     hasPermission: async () => true,
-    onChange: noSubscription,
+    onChange: (fn: Handler<Player>) => {
+      playerListeners.add(fn)
+      return () => playerListeners.delete(fn)
+    },
   },
   party: {
     getPlayers: async () => {

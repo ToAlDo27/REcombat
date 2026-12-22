@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { canEdit } from "./model"
+import { statsHidden } from "./visibility"
 import { isLssParticipant, lssTarget, sheetId } from "./lssParticipants"
 import { parseCharacterSnapshot, initiativeFromCharacterReceipt } from "./lssCharacterApi"
 import {
@@ -415,8 +416,9 @@ export function startLssCommandServer(options: {
       (!item && !combatant) ||
       (item && (item.type !== "IMAGE" || !["CHARACTER", "MOUNT"].includes(item.layer))) ||
       (actor.role !== "GM" &&
-        ((item && !item.visible) ||
-          (current.settings.hideNpcStats && profile?.faction === "npc"))) ||
+        (current.settings.gmMode ||
+          (item && !item.visible) ||
+          (profile && statsHidden({ ...current, actor }, profile, item)))) ||
       (combatant
         ? !canEdit(combatant, actor, current.settings)
         : actor.role !== "GM" &&

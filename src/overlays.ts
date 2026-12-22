@@ -1,4 +1,5 @@
 import { tokenBadges } from "./tokenBadges"
+import { statsHidden } from "./visibility"
 import { conditionBadges } from "./conditionBadges"
 import OBR, { type Item } from "@owlbear-rodeo/sdk"
 import { localOverlays, type OverlayTools } from "./localOverlays"
@@ -43,11 +44,10 @@ async function build(snapshot: Snapshot, { base, getBounds }: OverlayTools) {
     participants.map(async combatant => {
       const token = combatant.tokenId ? tokens.get(combatant.tokenId) : undefined
       if (!token || (!token.visible && snapshot.actor?.role !== "GM")) return
-      const hideStats =
-        snapshot.actor?.role !== "GM" &&
-        combatant.faction === "npc" &&
-        snapshot.settings.hideNpcStats
-      const showHp = snapshot.settings.showHp && !hideStats
+      const hideStats = statsHidden(snapshot, combatant, token)
+      const showHp =
+        snapshot.settings.showHp &&
+        (!hideStats || !!snapshot.settings.gmMode || combatant.statsHidden === true)
       const showAc = snapshot.settings.showAc && !hideStats
       const active =
         snapshot.settings.highlight &&
@@ -72,6 +72,7 @@ async function build(snapshot: Snapshot, { base, getBounds }: OverlayTools) {
           showAc,
           active,
           (kind, position) => base(snapshot, token, kind, position),
+          hideStats,
         ),
         ...conditionBadges(box, conditions, (kind, position) =>
           base(snapshot, token, kind, position),
