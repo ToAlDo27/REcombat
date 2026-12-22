@@ -1139,7 +1139,26 @@ test("compact players receive their invite and can copy it using an iframe fallb
 test("compact players bind their assigned sheet and apply LSS health changes to another player's character", async ({
   context,
 }) => {
-  let latest = { ...snapshot(first, 22), actions: ["health.damage", "health.heal"] }
+  const statusIds = new Set<string>()
+  const actions = [
+    "health.damage",
+    "health.heal",
+    "initiative.roll",
+    "condition.add",
+    "condition.remove",
+  ]
+  const stateAt = (hp: number, version: number) => {
+    const base = snapshot(first, hp, version)
+    return {
+      ...base,
+      actions,
+      snapshot: {
+        ...base.snapshot,
+        statuses: [...statusIds].map(id => ({ kind: "condition", id, locked: false })),
+      },
+    }
+  }
+  let latest = stateAt(22, 1)
   const commands: string[] = []
   const headers = {
     "access-control-allow-origin": "*",
@@ -1154,14 +1173,28 @@ test("compact players bind their assigned sheet and apply LSS health changes to 
     if (req.method() === "POST" && req.url().endsWith(first + "/commands")) {
       const { requestId, action } = req.postDataJSON()
       commands.push(action.type)
-      latest = {
-        ...snapshot(
-          first,
-          action.type === "health.damage" ? 20 : 23,
-          commands.length + 1,
-        ),
-        actions: ["health.damage", "health.heal"],
-      }
+      if (action.type === "initiative.roll")
+        return route.fulfill({
+          headers,
+          status: 201,
+          json: {
+            requestId,
+            characterId: first,
+            phase: "rolled",
+            rollId: "player-roll",
+            roll: { record: { total: 18 } },
+          },
+        })
+      if (action.type === "condition.add") statusIds.add(action.condition)
+      if (action.type === "condition.remove") statusIds.delete(action.condition)
+      latest = stateAt(
+        action.type === "health.damage"
+          ? 20
+          : action.type === "health.heal"
+            ? 23
+            : latest.snapshot.hp.current,
+        commands.length + 1,
+      )
       latest.snapshot.hp.temp = 0
       return route.fulfill({
         headers,
@@ -1187,13 +1220,35 @@ test("compact players bind their assigned sheet and apply LSS health changes to 
   await gm.getByRole("button", { name: "Добавить всех в REcombat" }).click()
   await expect.poll(() => participant(player, first)).toMatchObject({ hp: 22 })
   await gm.getByLabel("Владелец персонажа").selectOption("player")
+  // The client's scene epoch is local and can differ from the GM's.
+  await player.evaluate(async () => {
+    const mock = (
+      window as unknown as { __obrMock: { setReady: (value: boolean) => void } }
+    ).__obrMock
+    mock.setReady(false)
+    mock.setReady(true)
+  })
+  await expect.poll(async () => (await read(player)).ready).toBe(true)
+  expect((await read(player)).sceneKey).not.toBe((await read(gm)).sceneKey)
+  await scene.page(context, "aaa-inactive-gm", "GM")
   await player.evaluate(
     () => ((window as MockWindow).__obrMock.selection = ["own-token"]),
   )
   await expect(
     other.getByRole("button", { name: "Привязать лист к выбранному токену" }),
   ).toHaveCount(0)
-  await player.getByRole("button", { name: "Привязать лист к выбранному токену" }).click()
+  await expect(
+    player.getByRole("button", { name: "Привязать лист к выбранному токену" }),
+  ).toBeVisible()
+  await installModalHost(player)
+  await player.evaluate(async () => {
+    await import("/src/background.ts")
+  })
+  const playerPicker = await open(player, "own-token")
+  await expect(playerPicker.getByRole("radio")).toHaveCount(1)
+  await playerPicker.getByRole("radio").check()
+  await playerPicker.getByRole("button", { name: "Привязать токен", exact: true }).click()
+  await expect(player.locator("iframe[data-obr-modal]")).toHaveCount(0)
   await expect
     .poll(() => participant(gm, first))
     .toMatchObject({ tokenId: "own-token", assignedOwnerId: "player" })
@@ -1203,6 +1258,45 @@ test("compact players bind their assigned sheet and apply LSS health changes to 
   await other.getByLabel("Количество ХП").fill("3")
   await other.getByRole("button", { name: "Лечение", exact: true }).click()
   await expect.poll(() => participant(player, first)).toMatchObject({ hp: 23 })
-  expect(commands).toEqual(["health.damage", "health.heal"])
+  await player
+    .getByRole("button", { name: "Бросить инициативу Гоблин", exact: true })
+    .click()
+  await expect.poll(() => participant(gm, first)).toMatchObject({ initiative: 18 })
+  await other.evaluate(
+    async id =>
+      (await import("/src/store.ts")).store.addCondition(
+        { id: "lss:" + id },
+        { condition: "poisoned", source: "", duration: null, timing: "round" },
+      ),
+    first,
+  )
+  await expect
+    .poll(
+      async () => (await participant(player, first))?.conditions?.map(e => e.condition),
+    )
+    .toContain("poisoned")
+  const poison = (await participant(player, first))?.conditions?.find(
+    e => e.condition === "poisoned",
+  )
+  await other.evaluate(
+    async ({ id, effect }) =>
+      (await import("/src/store.ts")).store.removeCondition({ id: "lss:" + id }, effect),
+    { id: first, effect: poison!.id },
+  )
+  await expect
+    .poll(
+      async () =>
+        (await participant(player, first))?.conditions?.some(
+          e => e.condition === "poisoned",
+        ) ?? false,
+    )
+    .toBe(false)
+  expect(commands).toEqual([
+    "health.damage",
+    "health.heal",
+    "initiative.roll",
+    "condition.add",
+    "condition.remove",
+  ])
   expect(scene.errors).toEqual([])
 })

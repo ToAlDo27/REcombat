@@ -108,7 +108,7 @@ function TokenDetails({ snapshot, view }: { snapshot: Snapshot; view: TokenView 
             })
           }
         />
-        {gm && error && (
+        {error && (
           <p className="error" role="alert">
             {error}
           </p>

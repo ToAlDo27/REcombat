@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { conditionDefinition } from "./conditions"
+import { conditionDefinition, zeroHp } from "./conditions"
 import { ConditionIcon } from "./ConditionIcon"
 import { HealthBar, stats } from "./HealthBar"
 import { LssSheetFrame } from "./LssSheetWindow"
@@ -18,6 +18,7 @@ function Vitals({ view }: { view: TokenView }) {
           ХП и КЗ скрыты мастером
         </span>
         <HealthBar c={profile} hidden />
+        {zeroHp(profile) && <p>Без сознания</p>}
         {view.estimate && (
           <div className="token-estimates">
             {view.estimate.hp !== undefined && (
@@ -68,7 +69,7 @@ export function TokenInfo({
   conditions: () => void
   busy: boolean
 }) {
-  const { item, profile, hidden, prepared, own, active, gm, link, embed } = view
+  const { item, profile, prepared, own, active, gm, link, embed } = view
   // A rebind must never silently open a different person's sheet.
   const id = link?.characterId
   const [initialId, setInitialId] = useState(id)
@@ -113,7 +114,7 @@ export function TokenInfo({
           </button>
         </header>
         <Vitals view={view} />
-        {!hidden && !!profile.conditions?.length && (
+        {!!profile.conditions?.length && (
           <ul className="token-effects" aria-label="Состояния">
             {profile.conditions.map(effect => (
               <li key={effect.id}>
@@ -125,12 +126,14 @@ export function TokenInfo({
             ))}
           </ul>
         )}
-        {gm && (
+        {(gm || view.combatant) && (
           <div className="token-gm-actions">
-            <button type="button" onClick={edit} disabled={busy}>
-              <SymbolIcon name="edit" />
-              Редактировать
-            </button>
+            {gm && (
+              <button type="button" onClick={edit} disabled={busy}>
+                <SymbolIcon name="edit" />
+                Редактировать
+              </button>
+            )}
             <button type="button" className="quiet" onClick={conditions} disabled={busy}>
               Состояния
             </button>

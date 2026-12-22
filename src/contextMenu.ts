@@ -179,13 +179,11 @@ export function startTokenContextMenus(
         {
           icon: new URL("lss-link.svg", document.baseURI).href,
           label: "Привязать персонажа LSS",
-          filter: { ...tokenFilter(true), roles: ["GM"] },
+          filter: tokenFilter(true),
         },
       ],
       onClick: action(async context => {
-        const { snapshot, items } = currentTokens(context)
-        if (snapshot.actor?.role !== "GM")
-          throw new Error("Привязку может менять только ведущий.")
+        const { items } = currentTokens(context)
         if (items.length !== 1) throw new Error("Выберите один токен.")
         await openWindow(items[0].id, "lss")
       }),

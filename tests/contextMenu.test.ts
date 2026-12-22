@@ -189,15 +189,18 @@ describe("token context menus", () => {
     expect(host.store.addTokens).not.toHaveBeenCalled()
   })
 
-  it("only lets the GM open the LSS picker for a single map token", async () => {
+  it("opens the LSS picker for a single visible token for both roles", async () => {
     const host = fixture()
     host.start()
-    expect(host.menus.get(TOKEN_MENU_IDS.lss)?.icons[0].filter?.roles).toEqual(["GM"])
+    expect(host.menus.get(TOKEN_MENU_IDS.lss)?.icons[0].filter?.roles).toBeUndefined()
     await host.click(TOKEN_MENU_IDS.lss, [host.snapshot.items[0]])
     await host.click(TOKEN_MENU_IDS.lss)
     host.snapshot.actor!.role = "PLAYER"
     await host.click(TOKEN_MENU_IDS.lss, [host.snapshot.items[0]])
-    expect(host.open.mock.calls).toEqual([["hero", "lss"]])
+    expect(host.open.mock.calls).toEqual([
+      ["hero", "lss"],
+      ["hero", "lss"],
+    ])
     expect(host.store.addTokens).not.toHaveBeenCalled()
   })
 

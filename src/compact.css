@@ -154,6 +154,7 @@
   scrollbar-color: #555650 transparent;
 }
 .compact-roster {
+  --init: 46px;
   --hp: clamp(72px, 20vw, 105px);
   --ac: 35px;
   --eye: 32px;
@@ -184,15 +185,22 @@
   min-height: 43px;
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(max-content, 1fr) auto var(--hp) var(--ac);
+  grid-template-columns: var(--init) minmax(0, 1fr) auto var(--hp) var(--ac);
   gap: var(--gap);
-  padding-left: calc(var(--side) + var(--check));
+  padding-left: calc(1px + var(--side) + var(--check));
   padding-right: calc(1px + var(--side) + var(--eye));
 }
 .compact-head h2 {
   font-size: 15px;
   line-height: 1.3;
   margin: 0;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.roster-title-short {
+  display: none;
 }
 .compact-head small {
   color: var(--muted);
@@ -205,7 +213,17 @@
   color: #c0c1ba;
 }
 .player .compact-head {
-  grid-template-columns: 1fr var(--hp) var(--ac);
+  grid-template-columns: var(--init) minmax(0, 1fr) var(--hp) var(--ac);
+}
+.player .compact-head.has-roll {
+  grid-template-columns: var(--init) minmax(0, 1fr) auto var(--hp) var(--ac);
+}
+.initiative-roll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+  color: #e8cc8e;
 }
 .compact-head button {
   display: flex;
@@ -214,6 +232,31 @@
   font-size: 11px;
   color: var(--gold);
   padding: 5px;
+}
+.compact-head .initiative-sort {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 2px 0;
+  font-size: 11px;
+  font-weight: 650;
+  color: #e8cc8e;
+  white-space: nowrap;
+}
+.compact-head button.initiative-sort {
+  border: 1px solid #665a40;
+  border-radius: 6px;
+  background: #2e2a21;
+}
+.compact-head button.initiative-sort:hover,
+.compact-head button.initiative-sort:focus-visible {
+  border-color: #e8cc8e;
+}
+.initiative-arrow {
+  font-size: 13px;
 }
 .compact-roster .roster-selection {
   grid-area: 1/1;
@@ -286,7 +329,7 @@
   min-height: clamp(48px, 6.6dvh, 62px);
   text-align: left;
   display: grid;
-  grid-template-columns: 24px 36px minmax(0, 1fr) var(--hp) var(--ac);
+  grid-template-columns: var(--init) 36px minmax(0, 1fr) var(--hp) var(--ac);
   gap: var(--gap);
   align-items: center;
   font-size: 13px;
@@ -297,12 +340,44 @@
   outline-offset: -2px;
 }
 .row-initiative {
-  color: #d6cebc;
-  font-weight: 500;
+  display: block;
+  padding: 5px 2px;
+  border: 1px solid #85704b;
+  border-radius: 7px;
+  color: #f3db9b;
+  background: #3a3225;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 750;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.row-initiative[data-tier="high"] {
+  background: #62502e;
+  color: #fff3c7;
+  border-color: #c6a45e;
+}
+.row-initiative[data-tier="low"] {
+  background: #30302a;
+  color: #ded8c4;
+  border-color: #777564;
+}
+.row-initiative[data-tier="unrolled"] {
+  color: #afaea4;
+  background: transparent;
+  border: 1px dashed #66665c;
+}
+.row-name .row-unconscious,
+.unconscious-notice {
+  color: #ff9a91;
+  font-weight: 650;
+}
+.unconscious-notice {
+  margin: 8px 0;
+  font-size: 13px;
 }
 .row-name small {
   font-size: 10px;
@@ -555,6 +630,7 @@
     display: none;
   }
   .compact-roster {
+    --init: 43px;
     --gap: 5px;
     --side: 3px;
     --eye: 29px;
@@ -562,7 +638,7 @@
     --check: 19px;
   }
   .compact-row .row-info {
-    grid-template-columns: 20px 32px minmax(0, 1fr) var(--hp) var(--ac);
+    grid-template-columns: var(--init) 32px minmax(0, 1fr) var(--hp) var(--ac);
   }
   .portrait {
     width: 32px;
@@ -570,7 +646,7 @@
   }
 }
 @media (max-width: 411px) {
-  .compact-head button span {
+  .compact-head button:not(.initiative-sort) span {
     display: none;
   }
 }
@@ -588,6 +664,7 @@
     font-size: 17px;
   }
   .compact-roster {
+    --init: 39px;
     --gap: 3px;
     --side: 1px;
     --hp: 63px;
@@ -596,7 +673,7 @@
     --check: 21px;
   }
   .compact-row .row-info {
-    grid-template-columns: 19px minmax(0, 1fr) var(--hp) var(--ac);
+    grid-template-columns: var(--init) minmax(0, 1fr) var(--hp) var(--ac);
     font-size: 12px;
   }
   .row-name small {
@@ -608,6 +685,15 @@
   }
   .compact-head h2 {
     font-size: 13px;
+  }
+  .roster-title-full {
+    display: none;
+  }
+  .roster-title-short {
+    display: inline;
+  }
+  .row-initiative {
+    font-size: 14px;
   }
   .focus-title h3 {
     font-size: 15px;

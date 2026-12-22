@@ -4,6 +4,7 @@ import { HealthBar } from "./HealthBar"
 import { RoomMode } from "./RoomMode"
 import {
   canChangeHealth,
+  canRollInitiative,
   isCriticalHp,
   isOwnCharacter,
   spectator,
@@ -755,7 +756,7 @@ function Combat() {
     if (sheetId(c) && !statsHidden(snapshot, c))
       sheetNames.set(c.name, (sheetNames.get(c.name) ?? 0) + 1)
   }
-  const rollable = selectable.filter(c => !c.lss?.paused)
+  const rollable = roster.filter(c => canRollInitiative(snapshot, c) && !c.lss?.paused)
   const rollInitiative = async (rows: Combatant[]) => {
     const targets = rows.filter(c => !rolling.includes(c.id))
     if (!targets.length) return
@@ -835,13 +836,13 @@ function Combat() {
     <button
       className="quiet"
       disabled={!rollable.length || rolling.length > 0}
-      aria-label="Бросить инициативу всем"
-      title="Бросить инициативу всем"
+      aria-label={gm ? "Бросить инициативу всем" : "Бросить инициативу своим"}
+      title={gm ? "Бросить инициативу всем" : "Бросить инициативу своим"}
       onClick={() => perform(rollInitiative(rollable))}
     >
       {compact ? (
         <>
-          <SymbolIcon name="dice" /> <span>Бросить всем</span>
+          <SymbolIcon name="dice" /> <span>{gm ? "Бросить всем" : "Бросить своим"}</span>
         </>
       ) : (
         "Бросить инициативу всем"
@@ -1027,7 +1028,9 @@ function Combat() {
                 renderConditions={c => <ConditionControls c={c} perform={perform} />}
                 selection={selection}
                 groupDamage={damage}
-                rollAll={rollAll}
+                rollAll={gm || rollable.length ? rollAll : null}
+                rollOne={c => perform(rollInitiative([c]))}
+                rolling={rolling}
                 perform={perform}
               />
             ) : (

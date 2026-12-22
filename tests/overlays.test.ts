@@ -227,6 +227,55 @@ describe("local token overlays", () => {
     await renderer.destroy()
   })
 
+  it("renders shared guesses only as amber approximate local badges for other players", async () => {
+    const state = fixture()
+    state.settings.gmMode = true
+    state.combatants[0].ownerId = "owner"
+    state.combatants[0].statsHidden = true
+    state.combatants[0].hp = 1
+    state.items[0].createdUserId = "owner"
+    state.estimates = { "token:one": { hp: 20, ac: 12 } }
+    const mock = host()
+    const renderer = createOverlayRenderer(mock.sdk as never)
+    renderer.render(state)
+    await vi.waitFor(() => {
+      expect((named(mock.items(), "hp-estimate") as Text)?.text.plainText).toBe("≈20")
+      expect((named(mock.items(), "shield-estimate") as Text)?.text.plainText).toBe("≈12")
+    })
+    expect(named(mock.items(), "hp-value")).toBeUndefined()
+    expect(named(mock.items(), "shield-value")).toBeUndefined()
+    expect((named(mock.items(), "shield") as Path).style.fillColor).toBe("#94703b")
+    expect((named(mock.items(), "hp-fill") as Path).style.fillColor).toBe("#ff453c")
+    expect(mock.shared.updateItems).not.toHaveBeenCalled()
+    const changed = structuredClone(state)
+    changed.estimates = { "token:one": { hp: 0 } }
+    renderer.render(changed)
+    await vi.waitFor(() => {
+      expect((named(mock.items(), "hp-estimate") as Text)?.text.plainText).toBe("≈0")
+      expect(named(mock.items(), "shield-estimate")).toBeUndefined()
+      expect(named(mock.items(), "shield")).toBeUndefined()
+    })
+    renderer.render({ ...state, actor: { ...state.actor!, role: "GM" } })
+    await vi.waitFor(() => {
+      expect((named(mock.items(), "hp-value") as Text)?.text.plainText).toBe("1/20")
+      expect((named(mock.items(), "shield-value") as Text)?.text.plainText).toBe("16")
+      expect(named(mock.items(), "hp-estimate")).toBeUndefined()
+      expect(named(mock.items(), "shield-estimate")).toBeUndefined()
+    })
+    renderer.render({ ...state, actor: { ...state.actor!, id: "owner" } })
+    await vi.waitFor(() =>
+      expect((named(mock.items(), "hp-value") as Text)?.text.plainText).toBe("1/20"),
+    )
+    renderer.render({
+      ...state,
+      settings: { ...state.settings, showHp: false, showAc: false },
+    })
+    await vi.waitFor(() => {
+      expect(named(mock.items(), "hp-estimate")).toBeUndefined()
+      expect(named(mock.items(), "shield-estimate")).toBeUndefined()
+    })
+    await renderer.destroy()
+  })
   it("shows temporary AC on a blue shield and restores the steel shield after expiry", async () => {
     const state = fixture()
     const mock = host()

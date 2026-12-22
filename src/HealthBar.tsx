@@ -11,16 +11,30 @@ export function stats(c: TokenProfile) {
   }
 }
 
-export function HealthBar({ c, hidden }: { c: TokenProfile; hidden: boolean }) {
+export function HealthBar({
+  c,
+  hidden,
+  estimate,
+}: {
+  c: TokenProfile
+  hidden: boolean
+  estimate?: number
+}) {
   const { hp, temp } = stats(c)
-  if (hp === null) return <span className="hp-missing">—</span>
-  const fraction = Math.min(1, hp / c.maxHp)
+  const guessed = hidden && estimate !== undefined
+  if (hp === null && !guessed) return <span className="hp-missing">—</span>
+  const fraction = hp === null ? null : Math.max(0, Math.min(1, hp / c.maxHp))
   return (
     <span
-      className={`health-line${isCriticalHp(fraction) ? " critical" : ""}`}
-      aria-hidden="true"
+      className={`health-line${isCriticalHp(fraction) ? " critical" : ""}${
+        guessed ? " estimated" : ""
+      }`}
+      aria-hidden={guessed ? undefined : true}
+      role={guessed ? "img" : undefined}
+      aria-label={guessed ? "Оценка ХП " + estimate : undefined}
     >
-      <i style={{ width: `${100 * fraction}%` }} />
+      {fraction !== null && <i style={{ width: `${100 * fraction}%` }} />}
+      {guessed && <strong className="estimate-value">≈{estimate}</strong>}
       {!hidden && !!temp && (
         <b style={{ width: `${100 * Math.min(1, temp / c.maxHp)}%` }} />
       )}

@@ -1,6 +1,7 @@
 import { tokenBadges } from "./tokenBadges"
 import { statsHidden } from "./visibility"
 import { conditionBadges } from "./conditionBadges"
+import { withAutoUnconscious } from "./conditions"
 import OBR, { type Item } from "@owlbear-rodeo/sdk"
 import { localOverlays, type OverlayTools } from "./localOverlays"
 import { PREFIX, type Snapshot } from "./types"
@@ -45,15 +46,21 @@ async function build(snapshot: Snapshot, { base, getBounds }: OverlayTools) {
       const token = combatant.tokenId ? tokens.get(combatant.tokenId) : undefined
       if (!token || (!token.visible && snapshot.actor?.role !== "GM")) return
       const hideStats = statsHidden(snapshot, combatant, token)
+      const estimate =
+        hideStats && snapshot.actor?.role === "PLAYER"
+          ? snapshot.estimates?.[combatant.id]
+          : undefined
       const showHp =
         snapshot.settings.showHp &&
         (!hideStats || !!snapshot.settings.gmMode || combatant.statsHidden === true)
-      const showAc = snapshot.settings.showAc && !hideStats
+      const showAc =
+        snapshot.settings.showAc && (!hideStats || estimate?.ac !== undefined)
       const active =
         snapshot.settings.highlight &&
         snapshot.turn.active &&
         snapshot.turn.combatantId === combatant.id
-      const conditions = hideStats ? [] : combatant.conditions ?? []
+      const effects = withAutoUnconscious(combatant).conditions ?? []
+      const conditions = effects
       if (!showHp && !showAc && !active && !conditions.length) return
       const box = await getBounds(token)
       const unavailable =
@@ -73,6 +80,7 @@ async function build(snapshot: Snapshot, { base, getBounds }: OverlayTools) {
           active,
           (kind, position) => base(snapshot, token, kind, position),
           hideStats,
+          estimate,
         ),
         ...conditionBadges(box, conditions, (kind, position) =>
           base(snapshot, token, kind, position),

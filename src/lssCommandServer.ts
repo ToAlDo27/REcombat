@@ -1,6 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk"
 import { canEdit } from "./model"
-import { canChangeHealth, statsHidden } from "./visibility"
+import { canChangeHealth, canRollInitiative, statsHidden } from "./visibility"
 import { isLssParticipant, lssTarget, sheetId } from "./lssParticipants"
 import { parseCharacterSnapshot, initiativeFromCharacterReceipt } from "./lssCharacterApi"
 import {
@@ -414,21 +414,24 @@ export function startLssCommandServer(options: {
     const health =
       object(value.action) &&
       ["health.damage", "health.heal"].includes(String(value.action.type))
-    const healthAllowed =
+    const combatActionAllowed =
       !!actor &&
       !!combatant &&
-      health &&
-      canChangeHealth({ ...current, actor }, combatant)
+      (((health || validConditionAction(value.action)) &&
+        canChangeHealth({ ...current, actor }, combatant)) ||
+        (object(value.action) &&
+          value.action.type === "initiative.roll" &&
+          canRollInitiative({ ...current, actor }, combatant)))
     if (
       !actor ||
       (!item && !combatant) ||
       (item && (item.type !== "IMAGE" || !["CHARACTER", "MOUNT"].includes(item.layer))) ||
-      (!healthAllowed &&
+      (!combatActionAllowed &&
         actor.role !== "GM" &&
         (current.settings.gmMode ||
           (item && !item.visible) ||
           (profile && statsHidden({ ...current, actor }, profile, item)))) ||
-      (!healthAllowed &&
+      (!combatActionAllowed &&
         (combatant
           ? !canEdit(combatant, actor, current.settings)
           : actor.role !== "GM" &&

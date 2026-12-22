@@ -588,6 +588,34 @@ describe("concurrent scene-backed CombatStore", () => {
     expect(bob.getSnapshot().estimates?.[id]).toBeUndefined()
   })
 
+  it("derives unconsciousness at zero HP, removes only the automatic source when healed", async () => {
+    const hub = new SceneHub()
+    const gm = await makeStore(hub.client("gm", "GM"))
+    const player = await makeStore(hub.client("player"))
+    await gm.addTokens([hub.items[0]])
+    const id = "token:a"
+    await gm.dispatch({ kind: "patch", id, patch: { tempHp: 2 } })
+    await player.dispatch({ kind: "hp", id, delta: -11 })
+    expect(gm.getSnapshot().combatants[0]).toMatchObject({ hp: 1, tempHp: 0 })
+    expect(
+      gm.getSnapshot().combatants[0].conditions?.some(e => e.condition === "unconscious"),
+    ).not.toBe(true)
+    await player.dispatch({ kind: "hp", id, delta: -2 })
+    const unconscious = gm
+      .getSnapshot()
+      .combatants[0].conditions?.find(e => e.condition === "unconscious")
+    expect(unconscious?.id).toBe("auto:zero-hp-unconscious")
+    await expect(gm.removeCondition({ id }, unconscious!.id)).rejects.toThrow()
+    await gm.addCondition(
+      { id },
+      { condition: "unconscious", source: "Сон", duration: null, timing: "round" },
+    )
+    await player.dispatch({ kind: "hp", id, delta: 2 })
+    const row = gm.getSnapshot().combatants[0]
+    expect(row.hp).toBe(2)
+    expect(row.conditions?.map(e => e.source)).toEqual(["Сон"])
+  })
+
   it("cleans subscriptions on stop and does not initialize unavailable SDKs", async () => {
     const hub = new SceneHub()
     const client = hub.client("alice")

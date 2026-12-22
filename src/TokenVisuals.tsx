@@ -55,20 +55,39 @@ function PortraitImage({ src }: { src?: string }) {
   )
 }
 
-export function Armor({ c }: { c: TokenProfile }) {
+export function Armor({ c, estimate }: { c: TokenProfile; estimate?: number }) {
+  const guessed = estimate !== undefined
   return (
-    <span className={`armor-icon${c.temporaryAc ? " temporary" : ""}`}>
+    <span
+      className={`armor-icon${
+        guessed ? " estimated estimate-value" : c.temporaryAc ? " temporary" : ""
+      }`}
+      title={guessed ? "Оценка КЗ игроков" : undefined}
+      aria-label={guessed ? "Оценка КЗ " + estimate : undefined}
+    >
       <svg viewBox="0 0 30 34" aria-hidden="true">
         <path
           d="M15 1 29 6 27 21Q26 26 15 33 4 26 3 21L1 6Z"
           fill="currentColor"
-          stroke="#c6d3db"
+          stroke={guessed ? "#f7d58a" : "#c6d3db"}
           strokeWidth="1.4"
         />
-        <path d="M15 4 26 8 24 20Q23 24 15 29Z" fill="#192d43" opacity=".58" />
+        <path
+          d="M15 4 26 8 24 20Q23 24 15 29Z"
+          fill={guessed ? "#573c20" : "#192d43"}
+          opacity=".58"
+        />
         <path d="M4 8 15 4 26 8" stroke="#f1fafc" fill="none" opacity=".55" />
       </svg>
-      <b>{stats(c).ac}</b>
+      <b
+        style={
+          guessed && String(estimate).length > 2
+            ? { fontSize: Math.max(5, 23 / String(estimate).length) }
+            : undefined
+        }
+      >
+        {guessed ? "≈" + estimate : stats(c).ac}
+      </b>
     </span>
   )
 }

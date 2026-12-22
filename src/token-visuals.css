@@ -48,3 +48,10 @@
 .armor-icon.temporary {
   color: #2375c4;
 }
+.armor-icon.estimated {
+  color: #94703b;
+}
+.armor-icon.estimated b {
+  font-size: 11px;
+  color: #ffe3a2;
+}

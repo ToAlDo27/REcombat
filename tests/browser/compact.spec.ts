@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { Image } from "@owlbear-rodeo/sdk"
 import { SharedScene, add, edit, type MockWindow } from "./room"
+import { installModalHost, modalFrame } from "./modal-host"
 
 const wolf: Image = {
   id: "prepared-wolf",
@@ -248,13 +249,18 @@ test("GM compact view, owner exception, shared estimates and masked token overla
   await expect(
     owner.locator(".add-manual,.row-visibility,.turn-controls,.edit-choice"),
   ).toHaveCount(0)
-  await owner.getByLabel("Оценка ХП").fill("25")
-  await owner.getByLabel("Оценка ХП").press("Enter")
-  await owner.getByLabel("Оценка КЗ").fill("14")
-  await owner.getByLabel("Оценка КЗ").press("Enter")
-  await expect(other.getByLabel("Оценка ХП")).toHaveValue("25")
-  await expect(other.getByLabel("Оценка КЗ")).toHaveValue("14")
+  await owner.getByLabel("Оценка ХП", { exact: true }).fill("25")
+  await owner.getByLabel("Оценка ХП", { exact: true }).press("Enter")
+  await owner.getByLabel("Оценка КЗ", { exact: true }).fill("14")
+  await owner.getByLabel("Оценка КЗ", { exact: true }).press("Enter")
+  await expect(other.getByLabel("Оценка ХП", { exact: true })).toHaveValue("25")
+  await expect(other.getByLabel("Оценка КЗ", { exact: true })).toHaveValue("14")
   await expect(row(other, "Костяной король").locator(".estimate-value")).toHaveCount(2)
+  await expect
+    .poll(() => overlays(other, "boss"))
+    .toEqual(
+      expect.arrayContaining(["REcombat · hp-estimate", "REcombat · shield-estimate"]),
+    )
   await expect(gm.locator(".estimate-value,.personal-fields")).toHaveCount(0)
   await expect(row(gm, "Костяной король")).toContainText("30/40")
   await other.reload()
@@ -262,10 +268,10 @@ test("GM compact view, owner exception, shared estimates and masked token overla
     await import("/src/background.ts")
   })
   await row(other, "Костяной король").click()
-  await expect(other.getByLabel("Оценка ХП")).toHaveValue("25")
-  await other.getByLabel("Оценка КЗ").fill("12")
-  await other.getByLabel("Оценка КЗ").press("Enter")
-  await expect(owner.getByLabel("Оценка КЗ")).toHaveValue("12")
+  await expect(other.getByLabel("Оценка ХП", { exact: true })).toHaveValue("25")
+  await other.getByLabel("Оценка КЗ", { exact: true }).fill("12")
+  await other.getByLabel("Оценка КЗ", { exact: true }).press("Enter")
+  await expect(owner.getByLabel("Оценка КЗ", { exact: true })).toHaveValue("12")
   await gm.getByLabel("Количество ХП").fill("15")
   await gm.getByRole("button", { name: "Урон", exact: true }).click()
   await expect(row(gm, "Костяной король")).toContainText("20/40")
@@ -274,14 +280,14 @@ test("GM compact view, owner exception, shared estimates and masked token overla
     "style",
     /50%/,
   )
-  await expect(owner.getByLabel("Оценка ХП")).toHaveValue("25")
+  await expect(owner.getByLabel("Оценка ХП", { exact: true })).toHaveValue("25")
   await gm.getByLabel("Количество ХП").fill("3")
   await gm.getByRole("button", { name: "Лечение", exact: true }).click()
   await expect(row(gm, "Костяной король")).toContainText("23/40")
   await gm.getByRole("switch", { name: "Скрыть ХП и КЗ от игроков" }).click()
   await expect(row(other, "Костяной король")).toContainText("23/40")
   await expect.poll(() => overlays(owner, "boss")).toContain("REcombat · shield-value")
-  await expect(owner.getByLabel("Оценка ХП")).toHaveCount(0)
+  await expect(owner.getByLabel("Оценка ХП", { exact: true })).toHaveCount(0)
   const blocked = await owner.evaluate(async () => {
     const { store } = await import("/src/store.ts")
     return Promise.all(
@@ -408,5 +414,157 @@ test("compact players can damage and heal checked foreign characters without see
   await expect(row(gm, "Second")).toContainText("29/40")
   await expect(player.locator(".row-visibility,.hide-switch,.edit-choice")).toHaveCount(0)
   await expect(row(player, "First")).not.toContainText("29/40")
+  expect(scene.errors).toEqual([])
+})
+
+test("initiative header aligns with distinct numeric badges and GM can reverse order", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [
+    token("fast", "Fast", "gm", 20),
+    token("normal", "Normal", "gm", 12),
+    token("slow", "Slow", "gm", 4),
+    token("unknown", "Unknown", "gm", 1),
+  ]
+  const gm = await scene.page(context, "gm", "GM")
+  const player = await scene.page(context, "player")
+  await gm.evaluate(
+    () =>
+      ((window as MockWindow).__obrMock.selection = [
+        "fast",
+        "normal",
+        "slow",
+        "unknown",
+      ]),
+  )
+  await gm.locator(".add-buttons button").first().click()
+  await gm.evaluate(async () =>
+    (await import("/src/store.ts")).store.dispatch({
+      kind: "patch",
+      id: "token:unknown",
+      patch: { initiative: null },
+    }),
+  )
+  const gmRows = gm.locator(".row-initiative")
+  const playerRows = player.locator(".row-initiative")
+  await expect(gmRows).toHaveText(["20", "12", "4", "—"])
+  await expect(playerRows).toHaveText(["20", "12", "4", "—"])
+  await expect(gmRows.nth(0)).toHaveAttribute("data-tier", "high")
+  await expect(gmRows.nth(1)).toHaveAttribute("data-tier", "middle")
+  await expect(gmRows.nth(2)).toHaveAttribute("data-tier", "low")
+  await expect(gmRows.nth(3)).toHaveAttribute("data-tier", "unrolled")
+  const sort = gm.locator("button.initiative-sort")
+  await expect(sort).toHaveText(/Иниц.↓/)
+  await expect(player.locator("button.initiative-sort")).toHaveCount(0)
+  await sort.click()
+  await expect(gmRows).toHaveText(["4", "12", "20", "—"])
+  await expect(playerRows).toHaveText(["4", "12", "20", "—"])
+  await expect(sort).toHaveText(/Иниц.↑/)
+  for (const width of [560, 520, 400, 320, 300]) {
+    await gm.setViewportSize({ width, height: 720 })
+    const head = await sort.boundingBox(),
+      badge = await gmRows.first().boundingBox()
+    expect(
+      head && badge && Math.abs(head.x + head.width / 2 - badge.x - badge.width / 2),
+    ).toBeLessThan(3)
+    expect(
+      await gm
+        .locator(".compact-head,.compact-rows,.tracker-content")
+        .evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth + 1)),
+    ).toBe(true)
+  }
+  expect(scene.errors).toEqual([])
+})
+
+test("players roll owned initiative, manage visible conditions and unconsciousness follows HP", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [token("own", "Hero", "player", 10), token("npc", "Enemy", "gm", 12)]
+  const gm = await scene.page(context, "gm", "GM")
+  const player = await scene.page(context, "player")
+  await gm.evaluate(() => ((window as MockWindow).__obrMock.selection = ["own", "npc"]))
+  await gm.locator(".add-buttons button").first().click()
+  await expect(player.locator(".compact-row")).toHaveCount(2)
+  await row(player, "Hero").click()
+  await expect(
+    player.getByRole("button", { name: "Бросить инициативу Hero", exact: true }),
+  ).toBeVisible()
+  await expect(
+    player.getByRole("button", { name: "Бросить инициативу своим", exact: true }),
+  ).toBeVisible()
+  await player
+    .getByRole("button", { name: "Бросить инициативу своим", exact: true })
+    .click()
+  await expect
+    .poll(() =>
+      player.evaluate(
+        async () =>
+          (await import("/src/store.ts")).store
+            .getSnapshot()
+            .combatants.find(c => c.id === "token:own")?.lastRoll?.total,
+      ),
+    )
+    .toBeGreaterThan(0)
+  await row(player, "Enemy").click()
+  await expect(
+    player.getByRole("button", { name: "Бросить инициативу Enemy", exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    gm.getByRole("button", { name: "Бросить инициативу всем", exact: true }),
+  ).toBeVisible()
+  await row(gm, "Enemy").click()
+  await expect(
+    gm.getByRole("button", { name: "Бросить инициативу Enemy", exact: true }),
+  ).toBeVisible()
+  await gm
+    .locator(".compact-row")
+    .filter({ hasText: "Enemy" })
+    .locator(".row-visibility")
+    .click()
+  await installModalHost(player)
+  await player
+    .locator(".focus-card")
+    .getByRole("button", { name: /^Состояния/ })
+    .click()
+  const modal = await modalFrame(player, "conditions")
+  await modal.getByRole("button", { name: "Отравлен", exact: true }).click()
+  await modal.getByRole("button", { name: "Добавить состояние", exact: true }).click()
+  await expect
+    .poll(() =>
+      player.evaluate(
+        async () =>
+          (await import("/src/store.ts")).store
+            .getSnapshot()
+            .combatants.find(c => c.id === "token:npc")
+            ?.conditions?.map(c => c.condition),
+      ),
+    )
+    .toContain("poisoned")
+  await modal.getByRole("button", { name: "Закрыть окно состояний" }).click()
+  const result = await player.evaluate(async () => {
+    const { store } = await import("/src/store.ts")
+    await store.dispatch({ kind: "hp", id: "token:npc", delta: -100 })
+    return store.getSnapshot().combatants.find(c => c.id === "token:npc")
+  })
+  expect(result?.hp).toBe(0)
+  expect(result?.conditions?.map(c => c.condition)).toEqual(
+    expect.arrayContaining(["unconscious", "poisoned"]),
+  )
+  await expect(row(gm, "Enemy").locator(".row-unconscious")).toHaveText("Без сознания")
+  await expect(row(player, "Enemy").locator(".row-unconscious")).toHaveText(
+    "Без сознания",
+  )
+  await player.getByLabel("Количество ХП").fill("3")
+  await player.getByRole("button", { name: "Лечение", exact: true }).click()
+  await expect(row(gm, "Enemy").locator(".row-unconscious")).toHaveCount(0)
+  const healed = await gm.evaluate(async () =>
+    (await import("/src/store.ts")).store
+      .getSnapshot()
+      .combatants.find(c => c.id === "token:npc"),
+  )
+  expect(healed?.hp).toBe(3)
+  expect(healed?.conditions?.map(c => c.condition)).toEqual(["poisoned"])
   expect(scene.errors).toEqual([])
 })

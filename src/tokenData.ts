@@ -1,6 +1,6 @@
 import type { Item } from "@owlbear-rodeo/sdk"
 import { normalizeLssLink } from "./lss"
-import { normalizeCondition } from "./conditions"
+import { AUTO_UNCONSCIOUS_ID, normalizeCondition } from "./conditions"
 import {
   PREFIX,
   type Combatant,
@@ -195,5 +195,8 @@ export function tokenMetadata(profile: TokenProfile): TokenProfile & { schema: 1
 
 /** A separate key lets older installed versions mirror HP/AC without removing effects. */
 export function tokenConditionMetadata(profile: TokenProfile) {
-  return { schema: 1, effects: (profile.conditions ?? []).map(effect => ({ ...effect })) }
+  return {
+    schema: 1,
+    effects: (profile.conditions ?? []).filter(e => e.id !== AUTO_UNCONSCIOUS_ID),
+  }
 }

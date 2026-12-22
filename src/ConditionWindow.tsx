@@ -8,14 +8,19 @@ import {
 } from "react"
 import OBR from "@owlbear-rodeo/sdk"
 import { ConditionHistory } from "./ConditionHistory"
-import { CONDITIONS, conditionDefinition, conditionTimingLabel } from "./conditions"
+import {
+  AUTO_UNCONSCIOUS_ID,
+  CONDITIONS,
+  conditionDefinition,
+  conditionTimingLabel,
+} from "./conditions"
 import { ConditionIcon } from "./ConditionIcon"
 import { CONDITION_WINDOW_ID } from "./conditionWindowApi"
 import { lockedCondition, publishesCondition } from "./lssConditions"
 import { sheetId } from "./lssParticipants"
-import { canEdit, orderedCombatants } from "./model"
+import { orderedCombatants } from "./model"
 import { store } from "./store"
-import { spectator, statsHidden } from "./visibility"
+import { canChangeHealth, spectator, statsHidden } from "./visibility"
 import { readTokenProfile } from "./tokenData"
 import type {
   ConditionEffect,
@@ -44,18 +49,12 @@ export function ConditionWindow() {
   const [chosen, setChosen] = useState<string | null>(null)
   useEffect(() => store.start(), [])
   const targets: Target[] = orderedCombatants(snapshot)
-    .filter(c => {
-      const item = c.tokenId ? snapshot.items.find(i => i.id === c.tokenId) : undefined
-      return !(
-        snapshot.actor?.role !== "GM" &&
-        ((item && !item.visible) || statsHidden(snapshot, c, item))
-      )
-    })
+    .filter(c => canChangeHealth(snapshot, c))
     .map(c => ({
       key: `combatant:${c.id}`,
       profile: c,
       target: { id: c.id },
-      editable: canEdit(c, snapshot.actor, snapshot.settings),
+      editable: canChangeHealth(snapshot, c),
       combatantId: c.id,
       tokenId: c.tokenId,
     }))
@@ -178,27 +177,36 @@ function ConditionEditor({
   const link = target.profile.lss
   const fromSheet = (effect: ConditionEffect) => !!owner && effect.lssId === owner
   const blocked = (effect: ConditionEffect) =>
-    fromSheet(effect) &&
-    (link?.paused ||
-      lockedCondition(link, effect.condition) ||
-      !publishesCondition(link, effect.condition))
+    effect.id === AUTO_UNCONSCIOUS_ID ||
+    (fromSheet(effect) &&
+      (link?.paused ||
+        lockedCondition(link, effect.condition) ||
+        !publishesCondition(link, effect.condition)))
   const current = editing ? effects.find(e => e.id === editing.id) : undefined
   const synced = editing ? fromSheet(editing) : publishesCondition(link, condition)
   const locked = synced && lockedCondition(link, condition)
   const paused = synced && (link?.paused || !publishesCondition(link, condition))
   const disabled =
-    !target.editable || busy || locked || paused || !!current?.awaitingRemoval
-  const note = !owner
-    ? "Последствия в игре определяют ведущий и игрок."
-    : !synced
-      ? "Только в REcombat. Это состояние не передаётся в лист."
-      : paused
-        ? "Синхронизация приостановлена. Дождитесь актуальных данных LSS."
-        : locked
-          ? "Это состояние зависит от другого состояния в LSS. Сначала снимите причину."
-          : current?.awaitingRemoval
-            ? "Срок истёк. LSS пока не подтвердил снятие. Повторить можно в списке ниже."
-            : "Состояние синхронизируется с LSS. Срок и источник хранятся в REcombat."
+    !target.editable ||
+    busy ||
+    locked ||
+    paused ||
+    !!current?.awaitingRemoval ||
+    current?.id === AUTO_UNCONSCIOUS_ID
+  const note =
+    current?.id === AUTO_UNCONSCIOUS_ID
+      ? "Автоматическое состояние при 0 ХП. Снимается после восстановления ХП."
+      : !owner
+        ? "Последствия в игре определяют ведущий и игрок."
+        : !synced
+          ? "Только в REcombat. Это состояние не передаётся в лист."
+          : paused
+            ? "Синхронизация приостановлена. Дождитесь актуальных данных LSS."
+            : locked
+              ? "Это состояние зависит от другого состояния в LSS. Сначала снимите причину."
+              : current?.awaitingRemoval
+                ? "Срок истёк. LSS пока не подтвердил снятие. Повторить можно в списке ниже."
+                : "Состояние синхронизируется с LSS. Срок и источник хранятся в REcombat."
   const selectEffect = (effect: ConditionEffect) => {
     setCondition(effect.condition)
     setEditing({ ...effect })

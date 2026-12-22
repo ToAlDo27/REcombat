@@ -6,6 +6,8 @@ import { useLssRoster } from "./useLssRoster"
 import { isLssParticipant, sheetId } from "./lssParticipants"
 import { approvedMapLinks, isLssBindingApproved } from "./lssBindings"
 import type { Snapshot } from "./types"
+import { ownBindingTarget, requestOwnBinding } from "./lssOwnBinding"
+import { isOwnCharacter } from "./visibility"
 import "./lss-binding.css"
 
 export function LssBindingWindow({
@@ -45,7 +47,18 @@ export function LssBindingWindow({
         isLssBindingApproved(OBR.room.id, gm.id, row.id, sheetId(row)!),
     )
     .map(row => ({ characterId: sheetId(row)!, name: row.name }))
-  const characters = roster.connected && roster.characters ? roster.characters : saved
+  const playerSheets = snapshot.combatants
+    .filter(
+      row =>
+        !!snapshot.actor &&
+        ownBindingTarget(snapshot, snapshot.actor.id, row.id, tokenId),
+    )
+    .map(row => ({ characterId: sheetId(row)!, name: row.name }))
+  const characters = gm
+    ? roster.connected && roster.characters
+      ? roster.characters
+      : saved
+    : playerSheets
   const filter = query.trim().toLocaleLowerCase()
   const matches = characters.filter(
     row =>
@@ -72,18 +85,23 @@ export function LssBindingWindow({
   const problem =
     !snapshot.ready || snapshot.loading || !snapshot.actor
       ? "Загружаем данные токена…"
-      : !gm
-        ? "Привязку может менять только ведущий."
-        : !valid || (scene && snapshot.sceneKey !== scene)
-          ? "Токен недоступен. Выберите его в текущей сцене."
+      : !valid || (scene && snapshot.sceneKey !== scene)
+        ? "Токен недоступен. Выберите его в текущей сцене."
+        : !gm && (!item?.visible || !profile || !isOwnCharacter(snapshot, profile, item))
+          ? "Для привязки выберите свой токен. Мастер может назначить вам владельца."
           : ""
   const save = async () => {
     if (problem || saving || (!currentId && !selected)) return
     setSaving(true)
     setError("")
     try {
-      if (currentId) await store.unbindLssToken(tokenId)
-      else if (selected) await store.bindLssToken(tokenId, selected)
+      if (gm && currentId) await store.unbindLssToken(tokenId)
+      else if (gm && selected) await store.bindLssToken(tokenId, selected)
+      else if (!gm && selected) {
+        const row = byCharacter.get(selected.characterId)
+        if (!row) throw new Error("Лист не найден.")
+        await requestOwnBinding(snapshot, row.id, tokenId)
+      } else return
       close()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось изменить привязку.")
@@ -128,11 +146,13 @@ export function LssBindingWindow({
             </section>
           ) : !characters.length ? (
             <p className="bind-empty" role="status">
-              {!roster.connected
-                ? "Подключите комнату LSS в REcombat или импортируйте персонажей."
-                : roster.characters
-                  ? "В комнате пока нет персонажей. Подключите лист по коду комнаты."
-                  : "Загружаем персонажей…"}
+              {!gm
+                ? "Сначала мастер должен назначить вам импортированный лист LSS. Затем выберите свободный принадлежащий вам токен."
+                : !roster.connected
+                  ? "Подключите комнату LSS в REcombat или импортируйте персонажей."
+                  : roster.characters
+                    ? "В комнате пока нет персонажей. Подключите лист по коду комнаты."
+                    : "Загружаем персонажей…"}
             </p>
           ) : (
             <>
@@ -202,9 +222,15 @@ export function LssBindingWindow({
               type="button"
               className="primary"
               onClick={save}
-              disabled={saving || (!currentId && !selected)}
+              disabled={saving || (!gm && !!currentId) || (!currentId && !selected)}
             >
-              {saving ? "Сохраняем…" : currentId ? "Отвязать токен" : "Привязать токен"}
+              {saving
+                ? "Сохраняем…"
+                : currentId
+                  ? gm
+                    ? "Отвязать токен"
+                    : "Уже привязан"
+                  : "Привязать токен"}
             </button>
           </div>
         </>

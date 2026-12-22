@@ -57,6 +57,13 @@ export function canChangeHealth(snapshot: Snapshot, profile: Combatant): boolean
           (profile.assignedOwnerId ?? profile.ownerId) === actor.id)
 }
 
+export function canRollInitiative(snapshot: Snapshot, profile: Combatant): boolean {
+  return (
+    snapshot.actor?.role === "GM" ||
+    (canChangeHealth(snapshot, profile) && isOwnCharacter(snapshot, profile))
+  )
+}
+
 export function spectator(snapshot: Snapshot) {
   return !!snapshot.settings.gmMode && snapshot.actor?.role !== "GM"
 }

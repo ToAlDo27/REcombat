@@ -21,6 +21,25 @@
   height: 35%;
   background: #6dd4ff;
 }
+.health-line.estimated {
+  height: 17px;
+  border: 1px solid #8e7646;
+  border-radius: 4px;
+  background: #243126;
+}
+.health-line.estimated .estimate-value {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+  color: #ffe3a2;
+  text-shadow:
+    0 1px 2px #2d2114,
+    0 0 2px #2d2114;
+  white-space: nowrap;
+}
 .health-line.critical i,
 .hp-bar.critical i {
   background: #ef4940;

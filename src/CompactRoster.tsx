@@ -4,14 +4,16 @@ import { HealthBar, stats } from "./HealthBar"
 import { store } from "./store"
 import {
   canChangeHealth,
+  canRollInitiative,
   hiddenForOthers,
   isOwnCharacter,
   statsHidden,
 } from "./visibility"
-import { openSheetWindow, openTokenDetails } from "./tokenWindowApi"
+import { openSheetWindow, openTokenDetails, openTokenWindow } from "./tokenWindowApi"
 import { isLssParticipant, sheetId } from "./lssParticipants"
 import OBR from "@owlbear-rodeo/sdk"
 import { requestOwnBinding } from "./lssOwnBinding"
+import { zeroHp } from "./conditions"
 import type { Combatant, CombatEstimate, EstimateField, Snapshot } from "./types"
 
 function EstimateInput({
@@ -216,6 +218,8 @@ export function CompactRoster({
   selection,
   groupDamage,
   rollAll,
+  rollOne,
+  rolling,
 }: {
   snapshot: Snapshot
   roster: Combatant[]
@@ -227,6 +231,8 @@ export function CompactRoster({
   groupDamage: ReactNode
   selection: ReactNode
   rollAll: ReactNode
+  rollOne: (c: Combatant) => void
+  rolling: string[]
 }) {
   const gm = snapshot.actor?.role === "GM"
   const [picked, setPicked] = useState<string>()
@@ -250,6 +256,26 @@ export function CompactRoster({
     roster.find(c => c.id === picked) ?? roster.find(c => c.id === active) ?? roster[0]
   const hidden = statsHidden(snapshot, chosen, token(chosen))
   const { hp, ac, temp } = stats(chosen)
+  const initiatives = roster.flatMap(c => (c.initiative === null ? [] : [c.initiative]))
+  const highest = Math.max(...initiatives)
+  const lowest = Math.min(...initiatives)
+  const initiativeTier = (value: number | null) => {
+    if (value === null) return "unrolled"
+    if (highest === lowest) return "middle"
+    const fraction = (value - lowest) / (highest - lowest)
+    return fraction >= 2 / 3 ? "high" : fraction <= 1 / 3 ? "low" : "middle"
+  }
+  const reverse = snapshot.settings.reverse
+  const orderLabel = reverse ? "от меньшей к большей" : "от большей к меньшей"
+  const sortLabel = "Инициатива: " + orderLabel
+  const sortContent = (
+    <>
+      Иниц.
+      <span className="initiative-arrow" aria-hidden="true">
+        {reverse ? "↑" : "↓"}
+      </span>
+    </>
+  )
   return (
     <div
       className={
@@ -262,15 +288,39 @@ export function CompactRoster({
             : "compact-roster player"
       }
     >
-      <div className="compact-head">
-        <h2>
-          Участники <small>{roster.length}</small>
+      <div className={rollAll ? "compact-head has-roll" : "compact-head"}>
+        {gm ? (
+          <button
+            type="button"
+            className="initiative-sort"
+            title={sortLabel + " — изменить порядок"}
+            aria-label={sortLabel}
+            onClick={() =>
+              perform(store.dispatch({ kind: "settings", patch: { reverse: !reverse } }))
+            }
+          >
+            {sortContent}
+          </button>
+        ) : (
+          <span className="initiative-sort" title={sortLabel} aria-label={sortLabel}>
+            {sortContent}
+          </span>
+        )}
+        <h2 aria-label={"Участники " + roster.length}>
+          <span className="roster-title-full">Участники</span>
+          <span className="roster-title-short" aria-hidden="true">
+            Состав
+          </span>
+          <small>{roster.length}</small>
         </h2>
-        {gm && rollAll}
+        {rollAll}
         <span>ХП</span>
         <span>КЗ</span>
       </div>
       {selection}
+      <span className="visually-hidden" role="status">
+        {sortLabel}
+      </span>
       <div ref={list} className="compact-rows" aria-label="Порядок ходов">
         {roster.map(c => {
           const highlighted = marked.length ? marked.includes(c.id) : chosen.id === c.id
@@ -301,22 +351,34 @@ export function CompactRoster({
                   setEditing(undefined)
                 }}
               >
-                <span className="row-initiative" title="Инициатива">
+                <span
+                  className="row-initiative"
+                  data-tier={initiativeTier(c.initiative)}
+                  title={
+                    c.initiative === null
+                      ? "Инициатива не брошена"
+                      : "Инициатива: " + c.initiative
+                  }
+                >
                   {c.initiative ?? "—"}
                 </span>
                 <Portrait item={item} />
                 <span className="row-name">
                   <b title={c.name}>{c.name}</b>
-                  {(c.id === active || mine || c.lss?.paused) && (
-                    <small>
-                      {c.id === active
-                        ? mine
-                          ? "Ваш ход"
-                          : "Сейчас ходит"
-                        : mine
-                          ? "Ваш персонаж"
-                          : "LSS · пауза"}
-                    </small>
+                  {zeroHp(c) ? (
+                    <small className="row-unconscious">Без сознания</small>
+                  ) : (
+                    (c.id === active || mine || c.lss?.paused) && (
+                      <small>
+                        {c.id === active
+                          ? mine
+                            ? "Ваш ход"
+                            : "Сейчас ходит"
+                          : mine
+                            ? "Ваш персонаж"
+                            : "LSS · пауза"}
+                      </small>
+                    )
                   )}
                 </span>
                 <span className="row-health">
@@ -326,21 +388,11 @@ export function CompactRoster({
                       {!!temp && <em> +{temp}</em>}
                     </span>
                   )}
-                  {estimate?.hp !== undefined && (
-                    <span className="estimate-value" title="Оценка ХП игроков">
-                      ≈ {estimate.hp}
-                    </span>
-                  )}
-                  <HealthBar c={c} hidden={hidden} />
+                  <HealthBar c={c} hidden={hidden} estimate={estimate?.hp} />
                 </span>
                 {hidden ? (
                   estimate?.ac !== undefined ? (
-                    <span
-                      className="estimate-value estimate-ac"
-                      title="Оценка КЗ игроков"
-                    >
-                      ≈ {estimate.ac}
-                    </span>
+                    <Armor c={c} estimate={estimate.ac} />
                   ) : (
                     <span className="concealed" aria-label="ХП и КЗ скрыты мастером">
                       <SymbolIcon name="lock" />
@@ -390,6 +442,18 @@ export function CompactRoster({
               </button>
             )}
           </div>
+          {canRollInitiative(snapshot, chosen) && (
+            <button
+              className="quiet initiative-roll"
+              type="button"
+              disabled={!!chosen.lss?.paused || rolling.includes(chosen.id)}
+              aria-label={"Бросить инициативу " + chosen.name}
+              onClick={() => rollOne(chosen)}
+            >
+              <SymbolIcon name="dice" />{" "}
+              {rolling.includes(chosen.id) ? "Бросаем…" : "Бросить инициативу"}
+            </button>
+          )}
           {hidden ? (
             <div className="conceal-notice">
               <SymbolIcon name="lock" />
@@ -415,7 +479,11 @@ export function CompactRoster({
               </div>
             </dl>
           )}
-          <HealthBar c={chosen} hidden={hidden} />
+          <HealthBar
+            c={chosen}
+            hidden={hidden}
+            estimate={hidden ? snapshot.estimates?.[chosen.id]?.hp : undefined}
+          />
           {hidden ? (
             <SharedEstimates
               value={snapshot.estimates?.[chosen.id] ?? {}}
@@ -495,8 +563,41 @@ export function CompactRoster({
           {canChangeHealth(snapshot, chosen) && (
             <QuickHealth c={chosen} perform={perform} />
           )}
+          {gm && isLssParticipant(chosen) && !token(chosen) && (
+            <button
+              type="button"
+              className="quiet"
+              onClick={() =>
+                perform(
+                  (async () => {
+                    const ids = await OBR.player.getSelection()
+                    if (ids?.length !== 1)
+                      throw new Error("Выберите один токен на карте.")
+                    await store.bindLssToken(ids[0], {
+                      characterId: sheetId(chosen)!,
+                      name: chosen.name,
+                    })
+                  })(),
+                )
+              }
+            >
+              Привязать лист к выбранному токену
+            </button>
+          )}
+          {chosen.tokenId &&
+            token(chosen) &&
+            (gm || isOwnCharacter(snapshot, chosen, token(chosen))) && (
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => perform(openTokenWindow(chosen.tokenId!, "lss"))}
+              >
+                Привязка LSS
+              </button>
+            )}
+          {zeroHp(chosen) && <p className="unconscious-notice">Без сознания</p>}
           <div className="compact-extras">
-            {!hidden && renderConditions(chosen)}
+            {canChangeHealth(snapshot, chosen) && renderConditions(chosen)}
             {chosen.tokenId && token(chosen) ? (
               <button
                 type="button"

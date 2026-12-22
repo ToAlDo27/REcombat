@@ -3,7 +3,43 @@ import type {
   ConditionId,
   ConditionPatch,
   ConditionTiming,
+  TokenProfile,
 } from "./types"
+
+/** A local rules-derived effect, not an LSS status or editable manual condition. */
+export const AUTO_UNCONSCIOUS_ID = "auto:zero-hp-unconscious"
+export function zeroHp(profile: TokenProfile): boolean {
+  return (
+    profile.hp <= 0 &&
+    !(
+      profile.lss?.provider === "character-api" && profile.lss.unavailable?.includes("hp")
+    )
+  )
+}
+export function withAutoUnconscious<T extends TokenProfile>(profile: T): T {
+  const effects = (profile.conditions ?? []).filter(e => e.id !== AUTO_UNCONSCIOUS_ID)
+  if (
+    zeroHp(profile) &&
+    !effects.some(
+      e =>
+        e.condition === "unconscious" &&
+        (e.remaining === null || e.remaining > 0) &&
+        !e.awaitingRemoval,
+    )
+  ) {
+    effects.push({
+      id: AUTO_UNCONSCIOUS_ID,
+      condition: "unconscious",
+      source: "0 ХП · автоматически",
+      duration: null,
+      remaining: null,
+      timing: "round",
+    })
+  }
+  return profile.conditions || effects.length
+    ? { ...profile, conditions: effects }
+    : profile
+}
 
 /** D&D 2014 conditions. Curse is a separately labelled effect, not a rule condition. */
 export const CONDITIONS: ReadonlyArray<{

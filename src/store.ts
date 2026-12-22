@@ -1,5 +1,5 @@
 import { sameData } from "./sameData"
-import { canChangeHealth, statsHidden } from "./visibility"
+import { canChangeHealth, canRollInitiative, statsHidden } from "./visibility"
 import OBR, { type Item, type Metadata, type Player } from "@owlbear-rodeo/sdk"
 import {
   canControl,
@@ -11,7 +11,11 @@ import {
 } from "./model"
 import { rollInitiative } from "./random"
 import { requestLssAction } from "./lssCommandGateway"
-import { normalizeCondition, normalizeConditionPatch } from "./conditions"
+import {
+  AUTO_UNCONSCIOUS_ID,
+  normalizeCondition,
+  normalizeConditionPatch,
+} from "./conditions"
 import { publishesCondition } from "./lssConditions"
 import {
   checkSheetCondition,
@@ -355,6 +359,31 @@ export class CombatStore {
 
   private authorize(command: Command, actor: Actor): void {
     const state = this.snapshot
+    if (
+      (command.kind === "conditionUpdate" || command.kind === "conditionRemove") &&
+      command.effectId === AUTO_UNCONSCIOUS_ID
+    )
+      throw new Error("Это состояние снимается автоматически при восстановлении ХП.")
+    if (actor.role === "PLAYER" && command.kind === "roll") {
+      const row = state.combatants.find(c => c.id === command.id)
+      if (!row || !canRollInitiative(state, row))
+        throw new Error("Бросать инициативу можно только своим персонажам.")
+      return
+    }
+    if (
+      actor.role === "PLAYER" &&
+      (command.kind === "conditionAdd" ||
+        command.kind === "conditionRemove" ||
+        command.kind === "conditionUpdate")
+    ) {
+      const target = command.target
+      const row = state.combatants.find(c =>
+        "tokenId" in target ? c.tokenId === target.tokenId : c.id === target.id,
+      )
+      if (!row || !canChangeHealth(state, row))
+        throw new Error("Выберите видимого участника боя.")
+      return
+    }
     if (command.kind === "estimate") {
       const row = state.combatants.find(c => c.id === command.id)
       if (
@@ -1299,12 +1328,9 @@ export class CombatStore {
       combatant.lss?.sync &&
       combatant.lss.provider === "character-api"
     ) {
-      const actor = this.requireActor()
-      if (
-        statsHidden(this.snapshot, combatant) ||
-        !canEdit(combatant, actor, this.snapshot.settings)
-      )
-        throw new Error("Редактировать можно только своих участников.")
+      this.requireActor()
+      if (!canRollInitiative(this.snapshot, combatant))
+        throw new Error("Бросать инициативу можно только своим персонажам.")
       await requestLssAction(this, lssTarget(combatant, this.snapshot.items)!, {
         type: "initiative.roll",
         intent: combatant.rollMode ?? this.snapshot.settings.rollMode,

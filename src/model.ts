@@ -11,7 +11,12 @@ import type {
   Settings,
   TokenProfile,
 } from "./types"
-import { normalizeCondition, normalizeConditionPatch } from "./conditions"
+import {
+  AUTO_UNCONSCIOUS_ID,
+  normalizeCondition,
+  normalizeConditionPatch,
+  withAutoUnconscious,
+} from "./conditions"
 import { mergeSheetConditions, visibleConditions } from "./lssConditions"
 import { isLssParticipant, newLssParticipant, sheetId } from "./lssParticipants"
 import {
@@ -366,18 +371,24 @@ export function normalizeOperation(value: unknown): Operation | null {
     case "conditionAdd": {
       const target = conditionTarget(value.target)
       const effect = normalizeCondition(value.effect)
-      return target && effect ? { ...base, kind: "conditionAdd", target, effect } : null
+      return target && effect && effect.id !== AUTO_UNCONSCIOUS_ID
+        ? { ...base, kind: "conditionAdd", target, effect }
+        : null
     }
     case "conditionRemove": {
       const target = conditionTarget(value.target)
-      return target && text(value.effectId, 200)
+      return target && text(value.effectId, 200) && value.effectId !== AUTO_UNCONSCIOUS_ID
         ? { ...base, kind: "conditionRemove", target, effectId: value.effectId }
         : null
     }
     case "conditionUpdate": {
       const target = conditionTarget(value.target)
       const patch = normalizeConditionPatch(value.patch)
-      return target && text(value.effectId, 200) && patch && Object.keys(patch).length
+      return target &&
+        text(value.effectId, 200) &&
+        value.effectId !== AUTO_UNCONSCIOUS_ID &&
+        patch &&
+        Object.keys(patch).length
         ? { ...base, kind: "conditionUpdate", target, effectId: value.effectId, patch }
         : null
     }
@@ -457,13 +468,15 @@ function visibleTemporaryAc<T extends TokenProfile>(profile: T): T {
   const expiredConditions = profile.conditions?.some(
     effect => effect.remaining !== null && effect.remaining <= 0,
   )
-  return expiredAc || expiredConditions
-    ? {
-        ...profile,
-        ...(expiredAc ? { temporaryAc: null } : {}),
-        ...(expiredConditions ? { conditions: visibleConditions(profile) } : {}),
-      }
-    : profile
+  return withAutoUnconscious(
+    expiredAc || expiredConditions
+      ? {
+          ...profile,
+          ...(expiredAc ? { temporaryAc: null } : {}),
+          ...(expiredConditions ? { conditions: visibleConditions(profile) } : {}),
+        }
+      : profile,
+  )
 }
 
 /** A unique metadata key per operation avoids read/modify/write roster races. */
