@@ -284,7 +284,7 @@ describe("LSS rolls applied to real scene-backed stores", () => {
         clock: 1,
         actorId: "gm",
         kind: "settings",
-        patch: { playerEdit: "own" },
+        patch: { gmMode: false, playerEdit: "own" },
       },
     }
     const [a, b] = await Promise.all([
@@ -332,6 +332,7 @@ describe("LSS rolls applied to real scene-backed stores", () => {
     ])
     const gm = await scene.store()
     const player = await scene.store("player", "PLAYER")
+    await gm.dispatch({ kind: "settings", patch: { gmMode: false } })
     await player.addTokens([scene.items[0]])
     await gm.addTokens([scene.items[1]])
     await gm.dispatch({ kind: "settings", patch: { playerEdit: "own" } })

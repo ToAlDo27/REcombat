@@ -31,7 +31,7 @@ const token: Image = {
 test("binding a sheet survives reload; a simulated confirmed snapshot reaches both players and the token", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [token]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок")

@@ -291,7 +291,7 @@ test("token details use the viewer's visibility, including live changes and the 
 test("opening a new token from the action panel shows no invented stats or player editor", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [{ ...token, metadata: {} }]
   const page = await scene.page(context, "Игрок")
   await installModalHost(page)
@@ -312,7 +312,7 @@ test("opening a new token from the action panel shows no invented stats or playe
 test("background token menus add once across clients and edit a real token modal with the tracker closed", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [structuredClone(token)]
   const master = await scene.page(context, "Мастер", "GM", "/background.html")
   const player = await scene.page(context, "Игрок", "PLAYER", "/background.html")

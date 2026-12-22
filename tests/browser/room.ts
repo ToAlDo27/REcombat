@@ -1,5 +1,6 @@
 import { expect, type Page, type BrowserContext } from "@playwright/test"
 import type { Item, Metadata, Player, ToolMode } from "@owlbear-rodeo/sdk"
+import { sharedRegister } from "../sharedRegister"
 
 export type MockWindow = Window & {
   __obrMock: {
@@ -22,7 +23,12 @@ export type MockWindow = Window & {
 
 /** Replace Owlbear's scene relay; every page still runs the real React UI/store/reducer. */
 export class SharedScene {
-  metadata: Metadata = {}
+  metadata: Metadata
+  private readonly initialEntries: number
+  constructor(mode?: "shared") {
+    this.metadata = mode === "shared" ? sharedRegister() : {}
+    this.initialEntries = Object.keys(this.metadata).length
+  }
   items: Item[] = []
   writes: Metadata[] = []
   errors: string[] = []
@@ -126,9 +132,7 @@ export class SharedScene {
     )
     await page.goto(`${path}?client=${client}&role=${role}`)
     if (path === "/")
-      await expect(
-        page.getByRole("textbox", { name: "Имя участника", exact: true }),
-      ).toBeVisible()
+      await expect(page.locator(".tracker .sync")).toHaveText("● Сохранено")
     const players = this.players()
     await Promise.all(
       [...this.clients]
@@ -148,7 +152,9 @@ export class SharedScene {
       expect(Object.keys(patch)).toHaveLength(1)
       expect(Object.keys(patch)[0]).toMatch(/^com\.toaldo27\.recombat\/op\//)
     }
-    expect(Object.keys(this.metadata)).toHaveLength(this.writes.length)
+    expect(Object.keys(this.metadata)).toHaveLength(
+      this.initialEntries + this.writes.length,
+    )
   }
 }
 

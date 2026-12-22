@@ -46,7 +46,7 @@ async function mountBackground(page: Page) {
 test("token stats and turn halo survive a reload without shared drawings", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [structuredClone(token)]
   const page = await scene.page(context, "Мастер", "GM")
   await mountBackground(page)
@@ -119,7 +119,7 @@ test("token stats and turn halo survive a reload without shared drawings", async
 })
 
 test("both clients keep every local marker with a moving token", async ({ context }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [structuredClone(token)]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок", "PLAYER")
@@ -180,7 +180,7 @@ test("both clients keep every local marker with a moving token", async ({ contex
 test("temporary AC syncs across players and changes the token shield until its rounds expire", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [structuredClone(token)]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок", "PLAYER")

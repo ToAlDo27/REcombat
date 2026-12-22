@@ -41,7 +41,7 @@ async function background(page: Page) {
 test("conditions, sources, timers and token markers synchronize for two players", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [structuredClone(token)]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок", "PLAYER")
@@ -246,7 +246,7 @@ test("conditions, sources, timers and token markers synchronize for two players"
 test("condition icons show a readable tooltip on hover and keyboard focus", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [structuredClone(token)]
   const gm = await scene.page(context, "Мастер", "GM")
   await gm.setViewportSize({ width: 360, height: 900 })

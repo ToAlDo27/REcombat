@@ -64,6 +64,29 @@ async function enable(gm: Page) {
   await expect(gm.locator(".tracker.compact")).toBeVisible()
 }
 
+test("compact is the default for everyone and the GM's shared choice survives a reload", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  const gm = await scene.page(context, "Мастер", "GM")
+  const viewer = await scene.page(context, "Лена")
+  for (const p of [gm, viewer]) await expect(p.locator(".tracker.compact")).toBeVisible()
+  await expect(viewer.locator(".add-manual")).toHaveCount(0)
+  expect(scene.writes).toEqual([])
+  await add(gm, "Странник")
+  await expect(viewer.locator(".compact-row")).toHaveCount(1)
+  await gm.getByRole("button", { name: "Игроки и режим боя" }).click()
+  await gm.getByRole("button", { name: "Вернуться к общему регистру" }).click()
+  await expect(viewer.locator(".combatant")).toHaveCount(1)
+  const count = scene.writes.length
+  await Promise.all([gm.reload(), viewer.reload()])
+  for (const p of [gm, viewer]) await expect(p.locator(".combatant")).toHaveCount(1)
+  expect(scene.writes).toHaveLength(count)
+  await enable(gm)
+  await expect(viewer.locator(".compact-row")).toHaveCount(1)
+  expect(scene.errors).toEqual([])
+})
+
 test("the unknown portrait covers missing and broken images and yields to the real token", async ({
   context,
 }) => {
@@ -79,8 +102,7 @@ test("the unknown portrait covers missing and broken images and yields to the re
     mock.selection = ["hero"]
   })
   await gm.getByRole("button", { name: /Выделенные токены/ }).click()
-  await expect(gm.locator(".combatant")).toHaveCount(2)
-  await enable(gm)
+  await expect(gm.locator(".compact-row")).toHaveCount(2)
   for (const p of [gm, viewer]) {
     const stranger = row(p, "Странник")
     await stranger.click()
@@ -136,8 +158,7 @@ test("hidden HP glows below 10% and returns to green at 10% without exposing val
     mock.selection = ["boss"]
   })
   await gm.getByRole("button", { name: /Выделенные токены/ }).click()
-  await expect(gm.locator(".combatant")).toHaveCount(1)
-  await enable(gm)
+  await expect(gm.locator(".compact-row")).toHaveCount(1)
   await gm.getByRole("button", { name: "Скрыть ХП и КЗ · Костяной король" }).click()
   const bar = row(viewer, name).locator(".health-line i")
   const map = async () => (await overlays(viewer, "boss")).sort()
@@ -180,8 +201,7 @@ test("GM compact view, owner exception, local notes and masked token overlays st
     mock.selection = ["hero", "boss"]
   })
   await gm.getByRole("button", { name: /Выделенные токены/ }).click()
-  await expect(gm.locator(".combatant")).toHaveCount(2)
-  await enable(gm)
+  await expect(gm.locator(".compact-row")).toHaveCount(2)
   await gm.getByRole("button", { name: "Скрыть ХП и КЗ · Эйра" }).click()
   await gm.getByRole("button", { name: "Скрыть ХП и КЗ · Костяной король" }).click()
   await expect(row(owner, "Эйра")).toContainText("30/40 +5")
@@ -272,7 +292,7 @@ test("GM compact view, owner exception, local notes and masked token overlays st
 test("compact editor, group selection, stable turns and return to shared register", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [
     token("hero", "Эйра", "Лена", 19),
     token("boss", "Король " + "ОченьДлинноеИмя".repeat(7), "Мастер", 17),

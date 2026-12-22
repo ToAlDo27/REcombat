@@ -113,7 +113,7 @@ export interface Combatant extends TokenProfile {
   lastRoll?: RollResult
 }
 export interface Settings {
-  /** Opt-in per scene. Legacy journals keep the shared register. */
+  /** Compact by default. A GM's explicit choice is stored per scene. */
   gmMode?: boolean
   diceSides: number
   reverse: boolean

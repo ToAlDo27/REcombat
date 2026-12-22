@@ -42,7 +42,7 @@ test("a prepared token retains its LSS link, stats and initiative through adding
       return original(array)
     }
   })
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [
     {
       ...structuredClone(token),

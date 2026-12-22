@@ -20,6 +20,7 @@ import {
 } from "./tokenData"
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  gmMode: true,
   diceSides: 20,
   reverse: false,
   showHp: true,

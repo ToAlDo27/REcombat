@@ -761,7 +761,24 @@ describe("persistent combat operation reducer", () => {
     expect(orderedCombatants(state).map(c => c.id)).toEqual(["c", "a", "b", "z"])
   })
 
-  it("keeps the shared register editable by everyone by default", () => {
+  it("defaults existing journals to compact combat unless the GM chose a mode", () => {
+    const roster = op({ kind: "add", combatant: fighter() }, 1)
+    const legacy = op({ kind: "settings", patch: { playersCanAdvance: true } }, 2)
+    const shared = op({ kind: "settings", patch: { gmMode: false } }, 3)
+    const other = op({ kind: "settings", patch: { sound: false } }, 4)
+    const original = reduceOperations([roster, legacy])
+    expect(original.settings.gmMode).toBe(true)
+    expect(original.opCount).toBe(2)
+    const restored = reduceOperations([other, shared, roster, legacy])
+    expect(restored.settings).toMatchObject({
+      gmMode: false,
+      sound: false,
+      playersCanAdvance: true,
+    })
+    expect(restored.combatants).toEqual(original.combatants)
+  })
+
+  it("allows players to edit only after the GM selects the shared register", () => {
     const settings = emptyState().settings
     const player: Actor = {
       id: "bob",
@@ -770,6 +787,10 @@ describe("persistent combat operation reducer", () => {
       color: "#000",
       role: "PLAYER",
     }
+    expect(settings.gmMode).toBe(true)
+    expect(canEdit(fighter(), player, settings)).toBe(false)
+    expect(canControl(player, { ...settings, playersCanAdvance: true })).toBe(false)
+    settings.gmMode = false
     expect(canEdit(fighter(), player, settings)).toBe(true)
     expect(canControl(player, settings)).toBe(false)
     settings.playerEdit = "own"

@@ -108,7 +108,7 @@ test("import a room, sync before placement and bind by ID through the token moda
     }
     return route.fulfill({ status: 404, headers })
   })
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [token, { ...token, id: "spare", name: "Страж" }]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок")
@@ -209,7 +209,7 @@ test("import a room, sync before placement and bind by ID through the token moda
 test("inventory choice is local and only a unique new GM placement is bound", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   const gm = await scene.page(context, "Мастер", "GM")
   await startLssMock(gm, "Мастер", snapshot(first, 22))
   await send(gm, "roster", { characters: roster })
@@ -277,7 +277,7 @@ test("inventory choice is local and only a unique new GM placement is bound", as
 test("the GM can bind one sheet from the live roster with the main tracker closed", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [token]
   const gm = await scene.page(context, "Мастер", "GM", "/background.html")
   await installModalHost(gm)
@@ -303,7 +303,7 @@ test("the GM can automate a legacy connection and share only the invite with pla
   context,
   browser,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   const gm = await scene.page(context, "Мастер", "GM")
   const guests = await browser.newContext({ viewport: { width: 350, height: 800 } })
   try {
@@ -410,7 +410,7 @@ test("the GM can automate a legacy connection and share only the invite with pla
 test("a GM's background waits for a ready scene, imports once and ignores local fake rosters", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   const gm = await scene.page(context, "Мастер", "GM", "/background.html")
   await expect.poll(async () => (await read(gm)).ready).toBe(true)
   await gm.evaluate(async () => {
@@ -466,7 +466,7 @@ test("leaving LSS pauses a placed sheet without losing its turn, and local play 
     if (!["GET", "OPTIONS"].includes(method)) writes.push(method)
     return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } })
   })
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [token]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок")
@@ -602,7 +602,7 @@ test("a broken stream leaves an unplaced hero intact, an empty roster after relo
   await context.route("https://api.longstoryshort.app/**", route =>
     route.fulfill({ status: 404 }),
   )
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок")
   await startLssMock(gm, "Мастер", snapshot(first, 22))
@@ -641,7 +641,7 @@ test("a broken stream leaves an unplaced hero intact, an empty roster after relo
 test("select all removes just the confirmed selection, including linked heroes, in one scene operation", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок")
   await gm.setViewportSize({ width: 365, height: 965 })
@@ -707,7 +707,7 @@ test("select all removes just the confirmed selection, including linked heroes, 
 test("concurrent LSS initiative rolls show final totals, ignore duplicate events and keep the sheet bonus separate", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [token]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок")
@@ -832,7 +832,7 @@ test("concurrent LSS initiative rolls show final totals, ignore duplicate events
 test("linked character opens the official LSS sheet in a modal by ID from the card and the token menu", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [token]
   const gm = await scene.page(context, "Мастер", "GM")
   await installModalHost(gm)
@@ -961,7 +961,7 @@ test("condition sync between sheet, modal, player markers, timed sources and und
       },
     })
   })
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [structuredClone(token)]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок")

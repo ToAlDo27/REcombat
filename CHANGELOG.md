@@ -1,5 +1,13 @@
 # История REcombat
 
+## 0.9.1 — 22 декабря 2026
+
+- Новые сцены и сцены без выбранного режима открываются в компактном режиме. Если мастер уже выбрал общий регистр, настройка сохраняется. Для переключения нажмите на своё имя вверху панели.
+
+### English
+
+- New scenes and scenes without a saved mode now open in compact combat. A GM’s previous choice of the shared register is preserved. Select your name at the top of the panel to switch back.
+
 ## 0.9.0 — 22 декабря 2026
 
 - Ведущий с ролью GM в Owlbear может включить «Компактный бой» для сцены. В этом режиме только мастер управляет боем. При обновлении сохраняется общий регистр.

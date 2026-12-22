@@ -239,6 +239,22 @@ async function room(page, manifest, item) {
     }
   })
   await page.goto(origin + "/test-room")
+  if (manifest !== native) {
+    const panel = page.frameLocator('[name="action"]')
+    const en = manifest.action.popover.includes("/en/")
+    await expect(panel.locator(".tracker.compact")).toBeVisible()
+    await panel
+      .getByRole("button", {
+        name: en ? "Players and combat mode" : "Игроки и режим боя",
+      })
+      .click()
+    await panel
+      .getByRole("button", {
+        name: en ? "Return to shared register" : "Вернуться к общему регистру",
+      })
+      .click()
+    await expect(panel.locator(".tracker.compact")).toHaveCount(0)
+  }
   return state
 }
 

@@ -101,7 +101,7 @@ test("the GM's mocked LSS stream and commands synchronize HP and initiative for 
     return route.fulfill({ status: 404, headers })
   })
 
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   scene.items = [token]
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок")

@@ -4,6 +4,7 @@ import type { Item, Metadata, Player } from "@owlbear-rodeo/sdk"
 import { CombatStore, type CombatSDK } from "../src/store"
 import { PREFIX, type Command, type Operation } from "../src/types"
 import { TOKEN_DATA_KEY } from "../src/tokenData"
+import { sharedRegister } from "./sharedRegister"
 
 type Callback<T> = (value: T) => void
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
@@ -236,7 +237,7 @@ describe("concurrent scene-backed CombatStore", () => {
     hub.items[1].createdUserId = "gm"
     const gm = await makeStore(hub.client("gm", "GM"))
     const player = await makeStore(hub.client("player"))
-    await gm.dispatch({ kind: "settings", patch: { playerEdit: "own" } })
+    await gm.dispatch({ kind: "settings", patch: { gmMode: false, playerEdit: "own" } })
     const before = hub.writes.length
     const forgedForeign = { ...hub.items[1], createdUserId: "player" }
     await expect(player.addTokens([hub.items[0], forgedForeign])).rejects.toThrow(
@@ -400,6 +401,7 @@ describe("concurrent scene-backed CombatStore", () => {
 
   it("merges 3 players adding tokens simultaneously and never writes a whole register", async () => {
     const hub = new SceneHub()
+    hub.metadata = sharedRegister()
     const stores = await Promise.all(
       ["alice", "bob", "carol"].map(id => makeStore(hub.client(id))),
     )
@@ -416,11 +418,12 @@ describe("concurrent scene-backed CombatStore", () => {
       expect(Object.keys(update)).toHaveLength(1)
       expect(Object.keys(update)[0]).toMatch(/^com\.toaldo27\.recombat\/op\//)
     }
-    expect(Object.keys(hub.metadata)).toHaveLength(3)
+    expect(hub.metadata).toEqual(Object.assign(sharedRegister(), ...hub.writes))
   })
 
   it("deduplicates the same token and retains independent edits and all HP deltas", async () => {
     const hub = new SceneHub()
+    hub.metadata = sharedRegister()
     const stores = await Promise.all(
       ["alice", "bob", "carol"].map(id => makeStore(hub.client(id))),
     )
@@ -527,7 +530,7 @@ describe("concurrent scene-backed CombatStore", () => {
 
   it("rolls back a failed save and surfaces a visible error", async () => {
     const hub = new SceneHub()
-    const store = await makeStore(hub.client("alice"))
+    const store = await makeStore(hub.client("alice", "GM"))
     hub.failNext = true
     await expect(store.addManual("Unsaved")).rejects.toThrow("отклонено")
     expect(store.getSnapshot().combatants).toHaveLength(0)
@@ -538,6 +541,7 @@ describe("concurrent scene-backed CombatStore", () => {
 
   it("reserves visibility for the GM even for owners with shared editing rights", async () => {
     const hub = new SceneHub()
+    hub.metadata = sharedRegister()
     hub.items[0].createdUserId = "player"
     const gm = await makeStore(hub.client("gm", "GM"))
     const player = await makeStore(hub.client("player"))
@@ -565,6 +569,7 @@ describe("concurrent scene-backed CombatStore", () => {
 
   it("enforces role/edit settings and ignores hidden tokens for players", async () => {
     const hub = new SceneHub()
+    hub.metadata = sharedRegister()
     hub.items.push(token("hidden", false))
     const gm = await makeStore(hub.client("gm", "GM"))
     const player = await makeStore(hub.client("player"))

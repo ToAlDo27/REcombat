@@ -4,7 +4,7 @@ import { SharedScene, add, edit, rows } from "./room"
 test("three players retain simultaneous registrations, additive damage and independent edits after reload", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   const gm = await scene.page(context, "Мастер", "GM")
   const p1 = await scene.page(context, "Игрок 1")
   const p2 = await scene.page(context, "Игрок 2")
@@ -77,7 +77,7 @@ test("standalone landing exposes install URL and repository source without an ar
 test("combat register fits a 400px viewport and retains keyboard editing", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   const page = await scene.page(context, "Мастер", "GM")
   await page.setViewportSize({ width: 400, height: 900 })
   await add(page, "Длинное имя героя из северных земель")
@@ -110,7 +110,7 @@ test("combat register fits a 400px viewport and retains keyboard editing", async
 test("simultaneous signed HP edits accumulate and an unfinished input survives remote changes", async ({
   context,
 }) => {
-  const scene = new SharedScene()
+  const scene = new SharedScene("shared")
   const gm = await scene.page(context, "Мастер", "GM")
   const player = await scene.page(context, "Игрок", "PLAYER")
   await add(gm, "Защитник")
