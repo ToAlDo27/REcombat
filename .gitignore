@@ -8,3 +8,16 @@ browser-bridge/build/
 browser-bridge/*.zip
 .env*
 !.env.example
+# Local credentials and temporary exports
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+playwright/.auth/
+coverage/
+*.har
+*.log
+*.zip
+*.tgz
