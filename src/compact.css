@@ -324,6 +324,14 @@
   overflow-wrap: anywhere;
   line-height: 1.16;
 }
+.estimate-value {
+  color: #e6c782;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.estimate-ac {
+  text-align: center;
+}
 .row-health em {
   font-style: normal;
   color: #afe3ff;

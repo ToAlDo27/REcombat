@@ -18,6 +18,16 @@ function Vitals({ view }: { view: TokenView }) {
           ХП и КЗ скрыты мастером
         </span>
         <HealthBar c={profile} hidden />
+        {view.estimate && (
+          <div className="token-estimates">
+            {view.estimate.hp !== undefined && (
+              <span>Оценка ХП: ≈ {view.estimate.hp}</span>
+            )}
+            {view.estimate.ac !== undefined && (
+              <span>Оценка КЗ: ≈ {view.estimate.ac}</span>
+            )}
+          </div>
+        )}
       </div>
     )
   return (

@@ -355,6 +355,24 @@ export class CombatStore {
 
   private authorize(command: Command, actor: Actor): void {
     const state = this.snapshot
+    if (command.kind === "estimate") {
+      const row = state.combatants.find(c => c.id === command.id)
+      if (
+        actor.role !== "PLAYER" ||
+        !row ||
+        !statsHidden(state, row) ||
+        !canChangeHealth(state, row)
+      )
+        throw new Error("Оценивать можно только скрытые показатели видимого участника.")
+      return
+    }
+    if (
+      actor.role !== "GM" &&
+      (command.kind === "remove" || command.kind === "removeMany")
+    )
+      throw new Error("Убрать участников из боя может только мастер.")
+    if (command.kind === "settings" && command.patch.gmMode === false)
+      throw new Error("Доступен только компактный бой.")
     if (actor.role !== "GM" && (command.kind === "damage" || command.kind === "hp")) {
       const ids = command.kind === "damage" ? command.ids : [command.id]
       if (

@@ -231,61 +231,19 @@ describe("concurrent scene-backed CombatStore", () => {
     expect(hub.writes).toHaveLength(1)
   })
 
-  it("rejects an entire own-mode token batch using current ownership and blocks direct registration bypasses", async () => {
+  it("only the GM can add tokens, even if a player owns the token", async () => {
     const hub = new SceneHub()
+    hub.metadata = sharedRegister()
     hub.items[0].createdUserId = "player"
-    hub.items[1].createdUserId = "gm"
     const gm = await makeStore(hub.client("gm", "GM"))
     const player = await makeStore(hub.client("player"))
-    await gm.dispatch({ kind: "settings", patch: { gmMode: false, playerEdit: "own" } })
+    expect(player.getSnapshot().settings.gmMode).toBe(true)
     const before = hub.writes.length
-    const forgedForeign = { ...hub.items[1], createdUserId: "player" }
-    await expect(player.addTokens([hub.items[0], forgedForeign])).rejects.toThrow(
-      "только свои токены",
-    )
+    await expect(player.addTokens([hub.items[0]])).rejects.toThrow()
+    await expect(player.addTokens([hub.items[0], hub.items[1]])).rejects.toThrow()
     expect(hub.writes).toHaveLength(before)
-    expect(player.getSnapshot().combatants).toEqual([])
-    expect(gm.getSnapshot().combatants).toEqual([])
-    await expect(
-      player.addTokens([{ ...token("missing"), createdUserId: "player" }]),
-    ).rejects.toThrow("текущей сцене")
-    const register: Command = {
-      kind: "add",
-      combatant: {
-        id: "token:b",
-        tokenId: "b",
-        name: "Claimed foreign token",
-        ownerId: "player",
-        initiative: 15,
-        bonus: 1,
-        hp: 10,
-        maxHp: 10,
-        ac: 12,
-        faction: "pc",
-      },
-    }
-    await expect(player.dispatch(register)).rejects.toThrow("только свои токены")
-    await expect(
-      player.dispatch({
-        ...register,
-        combatant: { ...register.combatant, id: "token:missing", tokenId: "missing" },
-      }),
-    ).rejects.toThrow("текущей сцене")
-    expect(hub.writes).toHaveLength(before)
-    expect(player.getSnapshot().combatants).toEqual([])
-
-    await player.addTokens([hub.items[0]])
-    expect(player.getSnapshot().combatants[0]).toMatchObject({
-      tokenId: "a",
-      ownerId: "player",
-    })
-    await gm.addTokens([hub.items[1]])
-    const gmToken = structuredClone(
-      gm.getSnapshot().combatants.find(c => c.tokenId === "b"),
-    )
-    await player.addTokens([forgedForeign], { initiative: "roll" })
-    expect(player.getSnapshot().combatants.find(c => c.tokenId === "b")).toEqual(gmToken)
-    expect(gmToken?.ownerId).toBe("gm")
+    await gm.addTokens([hub.items[0], hub.items[1]])
+    expect(player.getSnapshot().combatants).toHaveLength(2)
   })
 
   it("saves token cards before battle, inherits their initiative and keeps combat edits on the token", async () => {
@@ -399,11 +357,11 @@ describe("concurrent scene-backed CombatStore", () => {
     )
   })
 
-  it("merges 3 players adding tokens simultaneously and never writes a whole register", async () => {
+  it("merges 3 GMs adding tokens simultaneously and never writes a whole register", async () => {
     const hub = new SceneHub()
     hub.metadata = sharedRegister()
     const stores = await Promise.all(
-      ["alice", "bob", "carol"].map(id => makeStore(hub.client(id))),
+      ["alice", "bob", "carol"].map(id => makeStore(hub.client(id, "GM"))),
     )
     expect(hub.writes).toHaveLength(0)
     hub.holdWrites = true
@@ -425,7 +383,7 @@ describe("concurrent scene-backed CombatStore", () => {
     const hub = new SceneHub()
     hub.metadata = sharedRegister()
     const stores = await Promise.all(
-      ["alice", "bob", "carol"].map(id => makeStore(hub.client(id))),
+      ["alice", "bob", "carol"].map(id => makeStore(hub.client(id, "GM"))),
     )
     hub.holdWrites = true
     const adds = stores.map(store => store.addTokens([token("a")]))
@@ -567,27 +525,67 @@ describe("concurrent scene-backed CombatStore", () => {
     expect(gm.getSnapshot().tokenProfiles.a).toMatchObject({ statsHidden: true, hp: 8 })
   })
 
-  it("enforces role/edit settings and ignores hidden tokens for players", async () => {
+  it("blocks removal of own and foreign combatants for players after migrating a legacy scene", async () => {
     const hub = new SceneHub()
     hub.metadata = sharedRegister()
+    hub.items[0].createdUserId = "player"
     hub.items.push(token("hidden", false))
     const gm = await makeStore(hub.client("gm", "GM"))
     const player = await makeStore(hub.client("player"))
-    await gm.addTokens([token("a")])
-    await player.dispatch({ kind: "patch", id: "token:a", patch: { ac: 18 } })
-    await gm.dispatch({ kind: "settings", patch: { playerEdit: "own" } })
+    await gm.addTokens([hub.items[0], hub.items[1], hub.items[3]])
+    expect(player.getSnapshot().settings.gmMode).toBe(true)
+    await gm.dispatch({
+      kind: "patch",
+      id: "token:a",
+      patch: { assignedOwnerId: "player" },
+    })
+    const writes = hub.writes.length
     const denied: Command[] = [
       { kind: "patch", id: "token:a", patch: { ac: 12 } },
-      { kind: "settings", patch: { sound: false } },
+      { kind: "remove", id: "token:a" },
+      { kind: "remove", id: "token:b" },
+      { kind: "removeMany", ids: ["token:a", "token:b"] },
+      { kind: "hp", id: "token:hidden", delta: -1 },
+      { kind: "settings", patch: { gmMode: false } },
       { kind: "resetInitiative" },
     ]
     for (const command of denied) await expect(player.dispatch(command)).rejects.toThrow()
-    await expect(player.startCombat()).rejects.toThrow("ведущий")
-    await player.addTokens([token("hidden", false)])
-    expect(player.getSnapshot().combatants).toHaveLength(1)
-    await gm.dispatch({ kind: "settings", patch: { playersCanAdvance: true } })
-    await player.startCombat()
-    expect(gm.getSnapshot().turn.active).toBe(true)
+    await expect(
+      gm.dispatch({ kind: "settings", patch: { gmMode: false } }),
+    ).rejects.toThrow()
+    await expect(player.startCombat()).rejects.toThrow()
+    expect(hub.writes).toHaveLength(writes)
+    await player.dispatch({ kind: "hp", id: "token:b", delta: -2 })
+    expect(gm.getSnapshot().combatants.find(c => c.id === "token:b")?.hp).toBe(8)
+    await gm.dispatch({ kind: "remove", id: "token:a" })
+    await gm.dispatch({ kind: "removeMany", ids: ["token:b", "token:hidden"] })
+    expect(player.getSnapshot().combatants).toHaveLength(0)
+  })
+
+  it("shares estimates without changing HP or AC and removes them with the combatant", async () => {
+    const hub = new SceneHub()
+    const gm = await makeStore(hub.client("gm", "GM"))
+    const alice = await makeStore(hub.client("alice"))
+    const bob = await makeStore(hub.client("bob"))
+    await gm.addTokens([hub.items[0]])
+    const id = "token:a"
+    await gm.dispatch({ kind: "patch", id, patch: { statsHidden: true } })
+    const before = gm.getSnapshot().tokenProfiles.a
+    const a: Command = { kind: "estimate", id, field: "hp", value: 27 }
+    const b: Command = { kind: "estimate", id, field: "ac", value: 14 }
+    await Promise.all([alice.dispatch(a), bob.dispatch(b)])
+    expect(alice.getSnapshot().estimates?.[id]).toEqual({ hp: 27, ac: 14 })
+    expect(bob.getSnapshot().estimates?.[id]).toEqual({ hp: 27, ac: 14 })
+    expect(gm.getSnapshot().tokenProfiles.a).toEqual(before)
+    await expect(gm.dispatch(a)).rejects.toThrow()
+    await expect(alice.dispatch({ ...a, value: -1 })).rejects.toThrow()
+    await gm.dispatch({ kind: "patch", id, patch: { statsHidden: false } })
+    await expect(alice.dispatch(a)).rejects.toThrow()
+    await gm.dispatch({ kind: "patch", id, patch: { statsHidden: true } })
+    await alice.dispatch({ ...a, value: null })
+    expect(bob.getSnapshot().estimates?.[id]).toEqual({ ac: 14 })
+    await gm.dispatch({ kind: "remove", id })
+    expect(bob.getSnapshot().estimates?.[id]).toBeUndefined()
   })
 
   it("cleans subscriptions on stop and does not initialize unavailable SDKs", async () => {

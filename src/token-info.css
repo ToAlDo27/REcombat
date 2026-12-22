@@ -115,6 +115,13 @@ body:has(.token-page) {
   align-self: flex-start;
   margin: -4px -4px 0 0;
 }
+.token-estimates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #e6c782;
+  font-size: 12px;
+}
 .token-vitals {
   margin-top: 18px;
 }

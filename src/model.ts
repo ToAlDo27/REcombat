@@ -1,6 +1,7 @@
 import type {
   Actor,
   Combatant,
+  CombatEstimate,
   CombatState,
   ConditionEffect,
   ConditionEvent,
@@ -37,6 +38,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
 export function emptyState(): CombatState {
   return {
     combatants: [],
+    estimates: {},
     tokenProfiles: {},
     removedTokenIds: [],
     removedLssIds: [],
@@ -329,6 +331,18 @@ export function normalizeOperation(value: unknown): Operation | null {
         ? { ...base, kind: "patch", id: value.id, patch }
         : null
     }
+    case "estimate":
+      return text(value.id, 250) &&
+        (value.field === "hp" || value.field === "ac") &&
+        (value.value === null || integer(value.value, 0, 9_999_999))
+        ? {
+            ...base,
+            kind: "estimate",
+            id: value.id,
+            field: value.field,
+            value: value.value,
+          }
+        : null
     case "damage":
       return Array.isArray(value.ids) &&
         value.ids.length &&
@@ -461,6 +475,7 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
   }
   const state = emptyState()
   const roster = new Map<string, Combatant>()
+  const estimates = new Map<string, CombatEstimate>()
   const removed = new Set<string>()
   const removedSheets = new Set<string>()
   const profiles = new Map<string, CombatState["tokenProfiles"][string]>()
@@ -702,6 +717,7 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         // Keep the imported row's identity, initiative and effects, including an active turn.
         if (existing && existing !== c) {
           roster.delete(existing.id)
+          estimates.delete(existing.id)
           if (state.turn.combatantId === existing.id) state.turn.combatantId = c.id
           c.ownerId = existing.ownerId
         }
@@ -756,6 +772,15 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
             delete c.initiativeSource
           remember(c)
         }
+        break
+      }
+      case "estimate": {
+        if (!roster.has(op.id)) break
+        const current = { ...estimates.get(op.id) }
+        if (op.value === null) delete current[op.field]
+        else current[op.field] = op.value
+        if (Object.keys(current).length) estimates.set(op.id, current)
+        else estimates.delete(op.id)
         break
       }
       case "damage": {
@@ -944,6 +969,7 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
           if (removedSheet) removedSheets.add(removedSheet)
           if (row?.tokenId) removed.add(row.tokenId)
           roster.delete(id)
+          estimates.delete(id)
           if (state.turn.combatantId === id) state.turn.combatantId = null
         }
         break
@@ -1022,6 +1048,9 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         break
     }
   }
+  // Historical shared-register settings must not bring back the removed layout.
+  state.settings.gmMode = true
+  state.estimates = Object.fromEntries(estimates)
   state.combatants = [...roster.values()].map(visibleTemporaryAc)
   state.removedTokenIds = [...removed]
   state.removedLssIds = [...removedSheets]

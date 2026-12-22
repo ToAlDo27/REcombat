@@ -761,7 +761,7 @@ describe("persistent combat operation reducer", () => {
     expect(orderedCombatants(state).map(c => c.id)).toEqual(["c", "a", "b", "z"])
   })
 
-  it("defaults existing journals to compact combat unless the GM chose a mode", () => {
+  it("migrates existing shared journals to compact combat without losing the roster", () => {
     const roster = op({ kind: "add", combatant: fighter() }, 1)
     const legacy = op({ kind: "settings", patch: { playersCanAdvance: true } }, 2)
     const shared = op({ kind: "settings", patch: { gmMode: false } }, 3)
@@ -771,7 +771,7 @@ describe("persistent combat operation reducer", () => {
     expect(original.opCount).toBe(2)
     const restored = reduceOperations([other, shared, roster, legacy])
     expect(restored.settings).toMatchObject({
-      gmMode: false,
+      gmMode: true,
       sound: false,
       playersCanAdvance: true,
     })

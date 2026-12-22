@@ -245,19 +245,7 @@ async function room(page, manifest, item) {
   await page.goto(origin + "/test-room")
   if (manifest !== native) {
     const panel = page.frameLocator('[name="action"]')
-    const en = manifest.action.popover.includes("/en/")
     await expect(panel.locator(".tracker.compact")).toBeVisible()
-    await panel
-      .getByRole("button", {
-        name: en ? "Players and combat mode" : "Игроки и режим боя",
-      })
-      .click()
-    await panel
-      .getByRole("button", {
-        name: en ? "Return to shared register" : "Вернуться к общему регистру",
-      })
-      .click()
-    await expect(panel.locator(".tracker.compact")).toHaveCount(0)
   }
   return state
 }
@@ -399,6 +387,7 @@ for (const clash of [false, true]) {
         .toBe(true)
       assert.equal(state.local.size, markers.length)
       const full = width()
+      if (!clash) await panel.locator(".edit-choice").click()
       if (!clash) await panel.getByLabel("Параметры Манекен", { exact: true }).click()
       if (!clash) {
         const effect = panel.getByRole("region", { name: "Временное КЗ Манекен" })
@@ -437,6 +426,7 @@ for (const clash of [false, true]) {
         item.metadata[prefix + "clash"] = false
         await state.sendItems()
       } else {
+        await panel.locator(".compact-edit > button").click()
         await panel.getByRole("checkbox", { name: "Выбрать всех" }).check()
         await button("Убрать из боя").click()
         await button("Убрать").click()
@@ -455,6 +445,7 @@ for (const clash of [false, true]) {
         assert.equal(item.metadata[profile].hp, 3)
         await add()
       }
+      if (!clash) await panel.locator(".edit-choice").click()
       await expect(hp).toHaveValue("3")
       await expect.poll(label).toBe("3/10")
       assert.equal(
@@ -557,6 +548,7 @@ for (const lang of languages) {
     const frame = page.locator('[name="action"]')
     const panel = page.frameLocator('[name="action"]')
     const title = panel.locator(".turn-panel h1")
+    const turnName = name => (ru ? "Ходит " : "Turn: ") + name
     const controls = panel.locator(".turn-controls button")
     const names = [
       ru ? "Ян" : "Jo",
@@ -572,16 +564,19 @@ for (const lang of languages) {
       await panel
         .getByRole("button", { name: ru ? "Добавить" : "Add", exact: true })
         .click()
+      await panel.locator(".row-info").filter({has:panel.locator(".row-name b").filter({hasText:name})}).click()
+      await panel.locator(".edit-choice").click()
       const initiative = panel.getByLabel((ru ? "Инициатива " : "Initiative ") + name, {
         exact: true,
       })
       await initiative.fill(String(20 - index))
       await initiative.press("Enter")
+      await panel.locator(".compact-edit > button").click()
     }
     await panel
       .getByRole("button", { name: ru ? /^Начать бой/ : /^Start combat/ })
       .click()
-    await expect(title).toHaveText(names[0])
+    await expect(title).toHaveText(turnName(names[0]))
     await expect(controls).toHaveCount(3)
     const positions = () => Promise.all([0, 1, 2].map(i => controls.nth(i).boundingBox()))
     for (const width of [520, 400, 361, 320, 300, 640]) {
@@ -614,13 +609,13 @@ for (const lang of languages) {
         [1, 0],
       ]) {
         await press(button)
-        await expect(title).toHaveText(names[current])
+        await expect(title).toHaveText(turnName(names[current]))
         assert.deepEqual(
           await positions(),
           initial,
           "Turn controls moved at " + width + "px",
         )
-        await expect(title).toHaveAttribute("title", names[current])
+        await expect(title).toHaveAttribute("title", turnName(names[current]))
       }
       assert.equal(new Set(initial.map(box => box.y)).size, 1)
       assert.ok(
@@ -641,7 +636,7 @@ for (const lang of languages) {
         await expect(banner).toHaveAttribute("src", /from=1&to=2/)
         await press(0)
         await expect(banner).toHaveAttribute("src", /from=2&to=1/)
-        await expect(title).toHaveText(names[2])
+        await expect(title).toHaveText(turnName(names[2]))
         assert.deepEqual(await positions(), initial)
         await controls.first().evaluate(button => {
           const row = button.parentElement
@@ -666,7 +661,7 @@ for (const lang of languages) {
         await expect(
           page.frameLocator('[name="round-banner"]').locator("#next"),
         ).toHaveText("2")
-        await expect(title).toHaveText(names[0])
+        await expect(title).toHaveText(turnName(names[0]))
         await expect(banner).toHaveCount(0, { timeout: 7500 })
         const [frames, shifts] = await controls.first().evaluate(() => {
           cancelAnimationFrame(window.turnFrame)

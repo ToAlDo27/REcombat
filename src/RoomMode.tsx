@@ -1,5 +1,4 @@
 import { useRef } from "react"
-import { store } from "./store"
 import type { Actor, Snapshot } from "./types"
 
 function PlayerName({ actor, self }: { actor: Actor; self: boolean }) {
@@ -13,27 +12,20 @@ function PlayerName({ actor, self }: { actor: Actor; self: boolean }) {
   )
 }
 
-export function RoomMode({
-  snapshot,
-  perform,
-}: {
-  snapshot: Snapshot
-  perform: (task: Promise<unknown>) => void
-}) {
+export function RoomMode({ snapshot }: { snapshot: Snapshot }) {
   const panel = useRef<HTMLDialogElement>(null)
-  const { actor, settings, party } = snapshot
-  const gm = actor?.role === "GM"
-  if (!actor || (!gm && !settings.gmMode)) return null
+  const { actor, party } = snapshot
+  if (!actor) return null
   return (
     <>
       <button
         type="button"
         className="room-trigger"
         aria-haspopup="dialog"
-        aria-label={settings.gmMode ? "Игроки и режим боя" : "Компактный бой"}
+        aria-label="Игроки и режим боя"
         onClick={() => panel.current?.showModal()}
       >
-        {settings.gmMode ? <PlayerName actor={actor} self /> : "Компактный бой"}
+        <PlayerName actor={actor} self />
         <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
@@ -46,8 +38,8 @@ export function RoomMode({
           </button>
         </form>
         <p>
-          Только мастер Owlbear решает, кому показывать ХП и КЗ. Игроки всегда видят
-          показатели своих персонажей.
+          Мастер управляет ходами, составом боя и видимостью показателей. Игроки могут
+          применять урон и лечение к видимым участникам.
         </p>
         <div className="room-users">
           <PlayerName actor={actor} self />
@@ -57,32 +49,6 @@ export function RoomMode({
               <PlayerName key={p.connectionId} actor={p} self={false} />
             ))}
         </div>
-        {gm && (
-          <>
-            <p>
-              {settings.gmMode
-                ? "В общем регистре вернутся прежние права на редактирование. Выбранная мастером видимость ХП и КЗ сохранится."
-                : "В компактном режиме боем управляет только мастер. Вернуться к общему регистру можно через кнопку с вашим именем."}
-            </p>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                panel.current?.close()
-                perform(
-                  store.dispatch({
-                    kind: "settings",
-                    patch: { gmMode: !settings.gmMode },
-                  }),
-                )
-              }}
-            >
-              {settings.gmMode
-                ? "Вернуться к общему регистру"
-                : "Включить компактный бой"}
-            </button>
-          </>
-        )}
       </dialog>
     </>
   )

@@ -12,41 +12,86 @@ import { openSheetWindow, openTokenDetails } from "./tokenWindowApi"
 import { isLssParticipant, sheetId } from "./lssParticipants"
 import OBR from "@owlbear-rodeo/sdk"
 import { requestOwnBinding } from "./lssOwnBinding"
-import type { Combatant, Snapshot } from "./types"
+import type { Combatant, CombatEstimate, EstimateField, Snapshot } from "./types"
 
-type Estimate = { hp: string; ac: string }
-const blank: Estimate = { hp: "", ac: "" }
-
-function PrivateNotes({
+function EstimateInput({
+  field,
   value,
   update,
 }: {
-  value: Estimate
-  update: (next: Estimate) => void
+  field: EstimateField
+  value?: number
+  update: (value: number | null) => void
+}) {
+  const [draft, setDraft] = useState(value?.toString() ?? "")
+  const editing = useRef(false)
+  const dirty = useRef(false)
+  useEffect(() => {
+    if (!editing.current) setDraft(value?.toString() ?? "")
+  }, [value])
+  return (
+    <label>
+      {field === "hp" ? "Оценка ХП" : "Оценка КЗ"}
+      <input
+        inputMode="numeric"
+        placeholder="–"
+        value={draft}
+        maxLength={7}
+        onFocus={() => {
+          editing.current = true
+          dirty.current = false
+        }}
+        onChange={event => {
+          const text = event.currentTarget.value
+          if (/^\d*$/.test(text)) {
+            dirty.current = true
+            setDraft(text)
+          }
+        }}
+        onBlur={() => {
+          editing.current = false
+          if (dirty.current) update(draft === "" ? null : Number(draft))
+          setDraft(value?.toString() ?? "")
+          dirty.current = false
+        }}
+        onKeyDown={event => {
+          if (event.key === "Enter") event.currentTarget.blur()
+        }}
+      />
+    </label>
+  )
+}
+
+function SharedEstimates({
+  value,
+  update,
+}: {
+  value: CombatEstimate
+  update: (field: EstimateField, next: number | null) => void
 }) {
   return (
     <>
       <div className="personal-fields">
         {(["hp", "ac"] as const).map(field => (
-          <label key={field}>
-            {field === "hp" ? "Моя оценка ХП" : "Моя оценка КЗ"}
-            <input
-              inputMode="numeric"
-              placeholder="—"
-              value={value[field]}
-              maxLength={7}
-              onChange={event => {
-                const text = event.currentTarget.value
-                if (/^\d*$/.test(text)) update({ ...value, [field]: text })
-              }}
-            />
-          </label>
+          <EstimateInput
+            key={field}
+            field={field}
+            value={value[field]}
+            update={next => update(field, next)}
+          />
         ))}
       </div>
       <div className="private-notice">
-        <SymbolIcon name="lock" /> Только у вас до закрытия панели
-        <button type="button" className="quiet" onClick={() => update(blank)}>
-          Очистить
+        <SymbolIcon name="lock" /> Общая оценка игроков. Не реальные показатели.
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            update("hp", null)
+            update("ac", null)
+          }}
+        >
+          Сбросить
         </button>
       </div>
     </>
@@ -186,8 +231,7 @@ export function CompactRoster({
   const gm = snapshot.actor?.role === "GM"
   const [picked, setPicked] = useState<string>()
   const [editing, setEditing] = useState<string>()
-  // These are personal scratch notes, never journaled or sent to LSS.
-  const [notes, setNotes] = useState<Record<string, Estimate>>({})
+
   const items = new Map(snapshot.items.map(item => [item.id, item]))
   const token = (c: Combatant) => (c.tokenId ? items.get(c.tokenId) : undefined)
   const active = snapshot.turn.active ? snapshot.turn.combatantId : null
@@ -234,6 +278,7 @@ export function CompactRoster({
           const hidden = statsHidden(snapshot, c, item)
           const mine = !gm && isOwnCharacter(snapshot, c, item)
           const { hp, temp } = stats(c)
+          const estimate = !gm && hidden ? snapshot.estimates?.[c.id] : undefined
           return (
             <div className={`compact-row${highlighted ? " picked" : ""}`} key={c.id}>
               {canChangeHealth(snapshot, c) && (
@@ -281,12 +326,26 @@ export function CompactRoster({
                       {!!temp && <em> +{temp}</em>}
                     </span>
                   )}
+                  {estimate?.hp !== undefined && (
+                    <span className="estimate-value" title="Оценка ХП игроков">
+                      ≈ {estimate.hp}
+                    </span>
+                  )}
                   <HealthBar c={c} hidden={hidden} />
                 </span>
                 {hidden ? (
-                  <span className="concealed" aria-label="ХП и КЗ скрыты мастером">
-                    <SymbolIcon name="lock" />
-                  </span>
+                  estimate?.ac !== undefined ? (
+                    <span
+                      className="estimate-value estimate-ac"
+                      title="Оценка КЗ игроков"
+                    >
+                      ≈ {estimate.ac}
+                    </span>
+                  ) : (
+                    <span className="concealed" aria-label="ХП и КЗ скрыты мастером">
+                      <SymbolIcon name="lock" />
+                    </span>
+                  )
                 ) : (
                   <Armor c={c} />
                 )}
@@ -358,9 +417,11 @@ export function CompactRoster({
           )}
           <HealthBar c={chosen} hidden={hidden} />
           {hidden ? (
-            <PrivateNotes
-              value={notes[chosen.id] ?? blank}
-              update={next => setNotes(old => ({ ...old, [chosen.id]: next }))}
+            <SharedEstimates
+              value={snapshot.estimates?.[chosen.id] ?? {}}
+              update={(field, value) =>
+                perform(store.dispatch({ kind: "estimate", id: chosen.id, field, value }))
+              }
             />
           ) : (
             <>

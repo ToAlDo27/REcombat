@@ -30,6 +30,7 @@ export function tokenView(snapshot: Snapshot, tokenId: string) {
     gm,
     prepared,
     hidden,
+    estimate: hidden && combatant ? snapshot.estimates?.[combatant.id] : undefined,
     link,
     // Legacy manual links may point to a non-digital sheet. Keep those as links.
     embed:

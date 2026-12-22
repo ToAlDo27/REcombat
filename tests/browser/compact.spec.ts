@@ -58,32 +58,60 @@ const overlays = (p: Page, id: string) =>
     id,
   )
 
-async function enable(gm: Page) {
-  await gm.getByRole("button", { name: "Компактный бой" }).click()
-  await gm.getByRole("button", { name: "Включить компактный бой" }).click()
-  await expect(gm.locator(".tracker.compact")).toBeVisible()
-}
-
-test("compact is the default for everyone and the GM's shared choice survives a reload", async ({
+test("legacy scenes migrate to the only compact mode, preserve the current turn, and restrict removal", async ({
   context,
 }) => {
-  const scene = new SharedScene()
-  const gm = await scene.page(context, "Мастер", "GM")
-  const viewer = await scene.page(context, "Лена")
-  for (const p of [gm, viewer]) await expect(p.locator(".tracker.compact")).toBeVisible()
-  await expect(viewer.locator(".add-manual")).toHaveCount(0)
+  const scene = new SharedScene("shared")
+  const gm = await scene.page(context, "gm", "GM")
+  const player = await scene.page(context, "player")
+  for (const p of [gm, player]) await expect(p.locator(".tracker.compact")).toBeVisible()
   expect(scene.writes).toEqual([])
-  await add(gm, "Странник")
-  await expect(viewer.locator(".compact-row")).toHaveCount(1)
-  await gm.getByRole("button", { name: "Игроки и режим боя" }).click()
-  await gm.getByRole("button", { name: "Вернуться к общему регистру" }).click()
-  await expect(viewer.locator(".combatant")).toHaveCount(1)
-  const count = scene.writes.length
-  await Promise.all([gm.reload(), viewer.reload()])
-  for (const p of [gm, viewer]) await expect(p.locator(".combatant")).toHaveCount(1)
-  expect(scene.writes).toHaveLength(count)
-  await enable(gm)
-  await expect(viewer.locator(".compact-row")).toHaveCount(1)
+  await add(gm, "First")
+  await add(gm, "Second")
+  await expect(player.locator(".compact-row")).toHaveCount(2)
+  await gm.getByRole("button", { name: /Начать бой/ }).click()
+  const turn = await gm.evaluate(
+    async () => (await import("/src/store.ts")).store.getSnapshot().turn,
+  )
+  await gm.locator(".room-trigger").click()
+  await expect(gm.locator(".room-dialog")).toBeVisible()
+  await expect(gm.locator(".room-dialog button.primary")).toHaveCount(0)
+  await gm.locator(".room-dialog form button").click()
+  const writes = scene.writes.length
+  await Promise.all([gm.reload(), player.reload()])
+  for (const p of [gm, player]) await expect(p.locator(".compact-row")).toHaveCount(2)
+  await expect
+    .poll(() =>
+      gm.evaluate(async () => (await import("/src/store.ts")).store.getSnapshot().turn),
+    )
+    .toEqual(turn)
+  expect(scene.writes).toHaveLength(writes)
+  await player.locator(".compact-check").first().check()
+  await expect(player.locator(".damage-panel")).toBeVisible()
+  await expect(player.locator(".roster-selection button")).toHaveCount(0)
+  const denied = await player.evaluate(async () => {
+    const { store } = await import("/src/store.ts")
+    const ids = store.getSnapshot().combatants.map(c => c.id)
+    return Promise.all(
+      [
+        store.dispatch({ kind: "remove", id: ids[0] }),
+        store.dispatch({ kind: "removeMany", ids }),
+      ].map(p =>
+        p.then(
+          () => false,
+          () => true,
+        ),
+      ),
+    )
+  })
+  expect(denied).toEqual([true, true])
+  await expect(gm.locator(".compact-row")).toHaveCount(2)
+  expect(scene.writes).toHaveLength(writes)
+  await gm.locator(".compact-check").first().check()
+  await gm.locator(".roster-selection > button").click()
+  await gm.locator(".roster-selection .confirm button").first().click()
+  await expect(player.locator(".compact-row")).toHaveCount(1)
+  await expect(gm.locator(".compact-row")).toHaveCount(1)
   expect(scene.errors).toEqual([])
 })
 
@@ -181,7 +209,7 @@ test("hidden HP glows below 10% and returns to green at 10% without exposing val
   expect(scene.errors).toEqual([])
 })
 
-test("GM compact view, owner exception, local notes and masked token overlays stay in sync", async ({
+test("GM compact view, owner exception, shared estimates and masked token overlays stay in sync", async ({
   context,
 }) => {
   const scene = new SharedScene()
@@ -220,9 +248,24 @@ test("GM compact view, owner exception, local notes and masked token overlays st
   await expect(
     owner.locator(".add-manual,.row-visibility,.turn-controls,.edit-choice"),
   ).toHaveCount(0)
-  await owner.getByLabel("Моя оценка ХП").fill("25")
-  await owner.getByLabel("Моя оценка КЗ").fill("14")
-  await expect(other.getByLabel("Моя оценка КЗ")).toHaveValue("")
+  await owner.getByLabel("Оценка ХП").fill("25")
+  await owner.getByLabel("Оценка ХП").press("Enter")
+  await owner.getByLabel("Оценка КЗ").fill("14")
+  await owner.getByLabel("Оценка КЗ").press("Enter")
+  await expect(other.getByLabel("Оценка ХП")).toHaveValue("25")
+  await expect(other.getByLabel("Оценка КЗ")).toHaveValue("14")
+  await expect(row(other, "Костяной король").locator(".estimate-value")).toHaveCount(2)
+  await expect(gm.locator(".estimate-value,.personal-fields")).toHaveCount(0)
+  await expect(row(gm, "Костяной король")).toContainText("30/40")
+  await other.reload()
+  await other.evaluate(async () => {
+    await import("/src/background.ts")
+  })
+  await row(other, "Костяной король").click()
+  await expect(other.getByLabel("Оценка ХП")).toHaveValue("25")
+  await other.getByLabel("Оценка КЗ").fill("12")
+  await other.getByLabel("Оценка КЗ").press("Enter")
+  await expect(owner.getByLabel("Оценка КЗ")).toHaveValue("12")
   await gm.getByLabel("Количество ХП").fill("15")
   await gm.getByRole("button", { name: "Урон", exact: true }).click()
   await expect(row(gm, "Костяной король")).toContainText("20/40")
@@ -231,14 +274,14 @@ test("GM compact view, owner exception, local notes and masked token overlays st
     "style",
     /50%/,
   )
-  await expect(owner.getByLabel("Моя оценка ХП")).toHaveValue("25")
+  await expect(owner.getByLabel("Оценка ХП")).toHaveValue("25")
   await gm.getByLabel("Количество ХП").fill("3")
   await gm.getByRole("button", { name: "Лечение", exact: true }).click()
   await expect(row(gm, "Костяной король")).toContainText("23/40")
   await gm.getByRole("switch", { name: "Скрыть ХП и КЗ от игроков" }).click()
   await expect(row(other, "Костяной король")).toContainText("23/40")
   await expect.poll(() => overlays(owner, "boss")).toContain("REcombat · shield-value")
-  await expect(owner.getByLabel("Моя оценка ХП")).toHaveCount(0)
+  await expect(owner.getByLabel("Оценка ХП")).toHaveCount(0)
   const blocked = await owner.evaluate(async () => {
     const { store } = await import("/src/store.ts")
     return Promise.all(
@@ -264,41 +307,36 @@ test("GM compact view, owner exception, local notes and masked token overlays st
   await gm.reload()
   await expect(gm.locator(".compact-rows .row-info")).toHaveCount(2)
   await expect(gm.getByRole("button", { name: "Показать ХП и КЗ · Эйра" })).toBeVisible()
-  await gm.getByRole("button", { name: "Игроки и режим боя" }).click()
-  await gm.getByRole("button", { name: "Вернуться к общему регистру" }).click()
-  const hero = other.getByTestId("combatant-token:hero")
-  await expect(hero.locator(".hidden-stats")).toBeVisible()
-  await expect(hero.locator(".health-line i")).toHaveAttribute("style", /75%/)
-  await expect(hero.getByLabel("ХП Эйра", { exact: true })).toHaveCount(0)
-  await expect(owner.getByLabel("ХП Эйра", { exact: true })).toHaveValue("30")
+  await expect(row(other, "Эйра").locator(".health-line i")).toHaveAttribute(
+    "style",
+    /75%/,
+  )
+  await expect(row(other, "Эйра")).not.toContainText("30/40")
+  await expect(row(owner, "Эйра")).toContainText("30/40")
   for (const player of [other, owner]) {
     await expect(player.locator(".row-visibility,.hide-switch")).toHaveCount(0)
-    await expect(player.getByLabel("ХП на токенах", { exact: true })).toHaveCount(0)
-    await expect(player.getByLabel("КЗ на токенах", { exact: true })).toHaveCount(0)
+    await expect(player.locator(".add-panel")).toHaveCount(0)
   }
-  await other.getByRole("button", { name: /Выбрать из сцены/ }).click()
-  await expect(other.getByRole("button", { name: "Настроить токен Эйра" })).toHaveCount(0)
   await expect
     .poll(() => overlays(other, "hero"))
     .toEqual(["REcombat · hp-track", "REcombat · hp-fill"])
-  const gmCard = gm.getByTestId("combatant-token:hero")
-  await gmCard.locator("summary").click()
-  await gmCard.getByRole("switch", { name: "Скрыть ХП и КЗ от игроков" }).click()
-  await expect(hero.getByLabel("ХП Эйра", { exact: true })).toHaveValue("30")
+  await gm
+    .locator(".compact-row")
+    .filter({ has: gm.locator(".row-info").filter({ hasText: "Эйра" }) })
+    .locator(".row-visibility")
+    .click()
+  await expect(row(other, "Эйра")).toContainText("30/40")
   await expect.poll(() => overlays(other, "hero")).toContain("REcombat · shield-value")
   expect(scene.errors).toEqual([])
 })
 
-test("compact editor, group selection, stable turns and return to shared register", async ({
-  context,
-}) => {
+test("compact editor, group selection and stable turns", async ({ context }) => {
   const scene = new SharedScene("shared")
   scene.items = [
     token("hero", "Эйра", "Лена", 19),
     token("boss", "Король " + "ОченьДлинноеИмя".repeat(7), "Мастер", 17),
   ]
   const gm = await scene.page(context, "Мастер", "GM")
-  await enable(gm)
   await gm.evaluate(() => {
     const mock = (window as MockWindow).__obrMock
     mock.selection = ["hero", "boss"]
@@ -336,9 +374,7 @@ test("compact editor, group selection, stable turns and return to shared registe
   await expect(row(gm, "Король")).toContainText("27/40")
   await gm.getByRole("button", { name: "Убрать из боя", exact: true }).click()
   await gm.getByRole("button", { name: "Отмена", exact: true }).click()
-  await gm.getByRole("button", { name: "Игроки и режим боя" }).click()
-  await gm.getByRole("button", { name: "Вернуться к общему регистру" }).click()
-  await expect(gm.locator(".combatant")).toHaveCount(2)
+  await expect(gm.locator(".compact-row")).toHaveCount(2)
   expect(scene.errors).toEqual([])
 })
 

@@ -115,7 +115,7 @@ export interface Combatant extends TokenProfile {
   lastRoll?: RollResult
 }
 export interface Settings {
-  /** Compact by default. A GM's explicit choice is stored per scene. */
+  /** Legacy journal compatibility. The current only mode is compact. */
   gmMode?: boolean
   diceSides: number
   reverse: boolean
@@ -135,7 +135,12 @@ export interface Turn {
   round: number
   eventId: string | null
 }
+export type EstimateField = "hp" | "ac"
+export type CombatEstimate = Partial<Record<EstimateField, number>>
+
 export interface CombatState {
+  /** Shared player guesses, never character stats or token metadata. */
+  estimates?: Record<string, CombatEstimate>
   combatants: Combatant[]
   removedTokenIds: string[]
   /** Derived from the current scene journal. Only manual import may restore these sheets. */
@@ -163,6 +168,7 @@ export type Command =
     }
   | { kind: "token"; tokenId: string; base: TokenProfile; patch: TokenProfilePatch }
   | { kind: "patch"; id: string; patch: Partial<Omit<Combatant, "id" | "tokenId">> }
+  | { kind: "estimate"; id: string; field: EstimateField; value: number | null }
   | { kind: "damage"; ids: string[]; amount: number }
   | { kind: "hp"; id: string; delta: number }
   | { kind: "temporaryAcValue"; id: string; value: number }

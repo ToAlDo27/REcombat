@@ -825,9 +825,9 @@ function Combat() {
       ids={marked}
       selectAll={checked => setMarks(checked ? healthSelectable.map(c => c.id) : [])}
       remove={
-        viewing
-          ? undefined
-          : () => perform(store.dispatch({ kind: "removeMany", ids: marked }))
+        gm
+          ? () => perform(store.dispatch({ kind: "removeMany", ids: marked }))
+          : undefined
       }
     />
   )
@@ -930,7 +930,7 @@ function Combat() {
                 ? "● Сохранено"
                 : "Нет сцены"}
         </span>
-        {available && <RoomMode snapshot={snapshot} perform={perform} />}
+        {available && <RoomMode snapshot={snapshot} />}
       </header>
       {available && (
         <section className={`turn-panel ${snapshot.turn.active ? "running" : ""}`}>
