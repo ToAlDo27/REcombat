@@ -114,7 +114,7 @@ export function requestLssAction(
     void OBR.broadcast
       .sendMessage(
         LSS_COMMAND_CHANNEL,
-        { type: "discover", requestId, tokenId },
+        { type: "discover", requestId, tokenId, action },
         { destination: "ALL" },
       )
       .catch(() => finish("Не удалось отправить запрос ведущему."))

@@ -85,6 +85,8 @@ export interface ConditionEvent {
   tokenId?: string
 }
 export interface TokenProfile {
+  /** Explicit REcombat owner assigned by the GM; null restores default ownership. */
+  assignedOwnerId?: string | null
   /** GM's visibility override, independent of the current tracker layout. */
   statsHidden?: boolean
   name: string

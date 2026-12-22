@@ -2,9 +2,16 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Armor, Portrait, SymbolIcon } from "./TokenVisuals"
 import { HealthBar, stats } from "./HealthBar"
 import { store } from "./store"
-import { hiddenForOthers, isOwnCharacter, statsHidden } from "./visibility"
+import {
+  canChangeHealth,
+  hiddenForOthers,
+  isOwnCharacter,
+  statsHidden,
+} from "./visibility"
 import { openSheetWindow, openTokenDetails } from "./tokenWindowApi"
-import { sheetId } from "./lssParticipants"
+import { isLssParticipant, sheetId } from "./lssParticipants"
+import OBR from "@owlbear-rodeo/sdk"
+import { requestOwnBinding } from "./lssOwnBinding"
 import type { Combatant, Snapshot } from "./types"
 
 type Estimate = { hp: string; ac: string }
@@ -206,7 +213,9 @@ export function CompactRoster({
           ? marked.length
             ? "compact-roster marking"
             : "compact-roster"
-          : "compact-roster player"
+          : marked.length
+            ? "compact-roster player marking"
+            : "compact-roster player"
       }
     >
       <div className="compact-head">
@@ -217,7 +226,7 @@ export function CompactRoster({
         <span>ХП</span>
         <span>КЗ</span>
       </div>
-      {gm && selection}
+      {selection}
       <div ref={list} className="compact-rows" aria-label="Порядок ходов">
         {roster.map(c => {
           const highlighted = marked.length ? marked.includes(c.id) : chosen.id === c.id
@@ -227,7 +236,7 @@ export function CompactRoster({
           const { hp, temp } = stats(c)
           return (
             <div className={`compact-row${highlighted ? " picked" : ""}`} key={c.id}>
-              {gm && (
+              {canChangeHealth(snapshot, c) && (
                 <input
                   type="checkbox"
                   className="compact-check"
@@ -287,7 +296,7 @@ export function CompactRoster({
           )
         })}
       </div>
-      {gm && marked.length ? (
+      {marked.length ? (
         groupDamage
       ) : gm && editing === chosen.id ? (
         <div className="compact-edit">
@@ -362,9 +371,68 @@ export function CompactRoster({
                 </p>
               )}
               {chosen.lss?.paused && <p>Синхронизация с LSS на паузе</p>}
-              {gm && <QuickHealth c={chosen} perform={perform} />}
+
               <StatsVisibility c={chosen} snapshot={snapshot} perform={perform} />
             </>
+          )}
+          {gm && (
+            <label className="owner-select">
+              Владелец персонажа
+              <select
+                aria-label="Владелец персонажа"
+                value={chosen.assignedOwnerId ?? ""}
+                onChange={event =>
+                  perform(
+                    store.dispatch({
+                      kind: "patch",
+                      id: chosen.id,
+                      patch: { assignedOwnerId: event.currentTarget.value || null },
+                    }),
+                  )
+                }
+              >
+                <option value="">По умолчанию</option>
+                {snapshot.party
+                  .filter(player => player.role === "PLAYER")
+                  .filter(
+                    (player, index, list) =>
+                      list.findIndex(other => other.id === player.id) === index,
+                  )
+                  .map(player => (
+                    <option key={player.id} value={player.id}>
+                      {player.name}
+                    </option>
+                  ))}
+                {chosen.assignedOwnerId &&
+                  !snapshot.party.some(
+                    player => player.id === chosen.assignedOwnerId,
+                  ) && <option value={chosen.assignedOwnerId}>Игрок не в сети</option>}
+              </select>
+            </label>
+          )}
+          {!gm &&
+            isLssParticipant(chosen) &&
+            chosen.assignedOwnerId === snapshot.actor?.id &&
+            !token(chosen) && (
+              <button
+                type="button"
+                className="quiet"
+                onClick={() =>
+                  perform(
+                    (async () => {
+                      const ids = await OBR.player.getSelection()
+                      if (ids?.length !== 1)
+                        throw new Error("Выберите один свой токен на карте.")
+                      await requestOwnBinding(snapshot, chosen.id, ids[0])
+                    })(),
+                  )
+                }
+              >
+                Привязать лист к выбранному токену
+              </button>
+            )}
+          {canChangeHealth(snapshot, chosen) && (
+            <QuickHealth c={chosen} perform={perform} />
           )}
           <div className="compact-extras">
             {!hidden && renderConditions(chosen)}

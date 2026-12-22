@@ -21,6 +21,16 @@ const finite = (value: unknown, min: number, max = 1_000_000): value is number =
 export function normalizeTokenPatch(value: unknown): TokenProfilePatch | null {
   if (!record(value)) return null
   const result: TokenProfilePatch = {}
+  if (own(value, "assignedOwnerId")) {
+    if (
+      value.assignedOwnerId !== null &&
+      (typeof value.assignedOwnerId !== "string" ||
+        !value.assignedOwnerId ||
+        value.assignedOwnerId.length > 250)
+    )
+      return null
+    result.assignedOwnerId = value.assignedOwnerId
+  }
   if (own(value, "statsHidden")) {
     if (typeof value.statsHidden !== "boolean") return null
     result.statsHidden = value.statsHidden
@@ -152,7 +162,12 @@ export function readTokenProfile(
 export function tokenProfileFromCombatant(combatant: Combatant): TokenProfile {
   const { name, hp, maxHp, ac, bonus, initiative, faction, rollMode, lss } = combatant
   return {
-    ...(combatant.statsHidden !== undefined ? { statsHidden: combatant.statsHidden } : {}),
+    ...(combatant.statsHidden !== undefined
+      ? { statsHidden: combatant.statsHidden }
+      : {}),
+    ...(combatant.assignedOwnerId !== undefined
+      ? { assignedOwnerId: combatant.assignedOwnerId }
+      : {}),
     name,
     hp,
     maxHp,

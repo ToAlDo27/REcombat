@@ -18,6 +18,27 @@ export function LssCode({ code, label }: { code: string; label: string }) {
       await navigator.clipboard.writeText(code)
       setResult("Скопировано")
     } catch {
+      // Owlbear's cross-origin iframe can deny the async Clipboard API.
+      const previous = document.activeElement as HTMLElement | null
+      const input = document.createElement("textarea")
+      input.value = code
+      input.readOnly = true
+      input.style.cssText = "position:fixed;inset-block-start:0;opacity:0"
+      document.body.append(input)
+      input.select()
+      let copied = false
+      try {
+        copied = document.execCommand("copy")
+      } catch {
+        // Keep the manual-copy fallback below.
+      } finally {
+        input.remove()
+        previous?.focus({ preventScroll: true })
+      }
+      if (copied) {
+        setResult("Скопировано")
+        return
+      }
       const selection = window.getSelection()
       if (field.current && selection) selection.selectAllChildren(field.current)
       setResult("Скопируйте код вручную")

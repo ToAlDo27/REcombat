@@ -1,5 +1,5 @@
 import { sameData } from "./sameData"
-import { statsHidden } from "./visibility"
+import { canChangeHealth, statsHidden } from "./visibility"
 import OBR, { type Item, type Metadata, type Player } from "@owlbear-rodeo/sdk"
 import {
   canControl,
@@ -355,11 +355,24 @@ export class CombatStore {
 
   private authorize(command: Command, actor: Actor): void {
     const state = this.snapshot
+    if (actor.role !== "GM" && (command.kind === "damage" || command.kind === "hp")) {
+      const ids = command.kind === "damage" ? command.ids : [command.id]
+      if (
+        !ids.length ||
+        ids.some(id => {
+          const c = state.combatants.find(row => row.id === id)
+          return !c || !canChangeHealth(state, c)
+        })
+      )
+        throw new Error("Выберите доступных участников боя.")
+      return
+    }
     if (actor.role !== "GM") {
       if (state.settings.gmMode) throw new Error("Боем управляет только мастер.")
       if (
         ((command.kind === "patch" || command.kind === "token") &&
-          (command.patch.statsHidden !== undefined ||
+          (command.patch.assignedOwnerId !== undefined ||
+            command.patch.statsHidden !== undefined ||
             (state.settings.hideNpcStats && command.patch.faction !== undefined))) ||
         (command.kind === "patch" && command.patch.ownerId !== undefined)
       )
@@ -375,6 +388,7 @@ export class CombatStore {
           : undefined
         const supplied = command.kind === "add" ? command.combatant : command.base
         if (
+          supplied.assignedOwnerId !== saved?.assignedOwnerId ||
           supplied.statsHidden !== saved?.statsHidden ||
           (state.settings.hideNpcStats && saved && saved.faction !== supplied.faction)
         )

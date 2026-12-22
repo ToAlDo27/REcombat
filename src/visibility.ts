@@ -1,5 +1,6 @@
 import type { Item } from "@owlbear-rodeo/sdk"
-import type { Settings, Snapshot, TokenProfile } from "./types"
+import type { Combatant, Settings, Snapshot, TokenProfile } from "./types"
+import { isLssParticipant } from "./lssParticipants"
 
 type Profile = TokenProfile & { ownerId?: string; tokenId?: string }
 
@@ -18,13 +19,14 @@ export function isOwnCharacter(
   profile: Profile,
   item?: Item,
 ): boolean {
-  // A GM may have added a player's token to the tracker. Use its current
-  // Owlbear owner first, and the row's owner for characters without a token.
+  // Explicit GM assignment overrides the map creator and the row owner.
   const token =
     item ??
     (profile.tokenId ? snapshot.items.find(t => t.id === profile.tokenId) : undefined)
   return (
-    !!snapshot.actor && snapshot.actor.id === (token?.createdUserId ?? profile.ownerId)
+    !!snapshot.actor &&
+    snapshot.actor.id ===
+      (profile.assignedOwnerId ?? token?.createdUserId ?? profile.ownerId)
   )
 }
 
@@ -38,6 +40,21 @@ export function statsHidden(snapshot: Snapshot, profile: Profile, item?: Item): 
       isOwnCharacter(snapshot, profile, item)
     )
   )
+}
+
+/** Compact mode reserves scene management for the GM, not visible-target HP actions. */
+export function canChangeHealth(snapshot: Snapshot, profile: Combatant): boolean {
+  const actor = snapshot.actor
+  if (!actor) return false
+  if (actor.role === "GM") return true
+  const item = profile.tokenId && snapshot.items.find(t => t.id === profile.tokenId)
+  if (item && !item.visible) return false
+  if (profile.tokenId && !item && !isLssParticipant(profile)) return false
+  return snapshot.settings.gmMode
+    ? true
+    : !statsHidden(snapshot, profile) &&
+        (snapshot.settings.playerEdit === "all" ||
+          (profile.assignedOwnerId ?? profile.ownerId) === actor.id)
 }
 
 export function spectator(snapshot: Snapshot) {

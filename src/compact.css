@@ -167,8 +167,17 @@
   font-variant-numeric: tabular-nums;
 }
 .compact-roster.player {
-  --check: 0px;
   --eye: 0px;
+}
+.owner-select {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0;
+  min-width: 0;
+}
+.owner-select select {
+  max-width: 100%;
+  min-width: 0;
 }
 .compact-head {
   grid-area: 1/1;

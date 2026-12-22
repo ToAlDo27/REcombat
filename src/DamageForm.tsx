@@ -4,18 +4,20 @@ import { parseDamage } from "./combatInput"
 export function DamageForm({
   markedCount,
   blocked = false,
+  allowHealing = false,
   onApply,
 }: {
   markedCount: number
   blocked?: boolean
-  onApply: (value: number, fromMap: boolean) => Promise<number>
+  allowHealing?: boolean
+  onApply: (value: number, fromMap: boolean, healing?: boolean) => Promise<number>
 }) {
   const [amount, setAmount] = useState("")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
   const sending = useRef(false)
-  async function apply(fromMap: boolean) {
+  async function apply(fromMap: boolean, healing = false) {
     if (sending.current || (!fromMap && blocked)) return
     sending.current = true
     setBusy(true)
@@ -23,7 +25,12 @@ export function DamageForm({
     setMessage("")
     try {
       const value = parseDamage(amount)
-      const count = await onApply(value, fromMap)
+      const count = await onApply(value, fromMap, healing)
+      if (healing) {
+        setAmount("")
+        setMessage("Лечение применено: " + value + ". Целей: " + count + ".")
+        return
+      }
       setAmount("")
       setMessage("Применён урон " + value + ". Целей: " + count + ".")
     } catch (cause) {
@@ -35,7 +42,7 @@ export function DamageForm({
   }
   return (
     <section className="damage-panel" aria-label="Нанесение урона">
-      <h2>Нанести урон</h2>
+      <h2>{allowHealing ? "Урон и лечение" : "Нанести урон"}</h2>
       <p>
         {blocked
           ? "Для урона снимите отметки с участников на паузе или с недоступными ХП."
@@ -77,6 +84,15 @@ export function DamageForm({
         >
           По выделению на карте
         </button>
+        {allowHealing && (
+          <button
+            type="button"
+            disabled={busy || blocked || !amount.trim() || !markedCount}
+            onClick={() => void apply(false, true)}
+          >
+            Лечить выбранных ({markedCount})
+          </button>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
       {message && <small role="status">{message}</small>}

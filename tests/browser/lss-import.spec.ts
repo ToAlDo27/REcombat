@@ -1112,3 +1112,97 @@ test("condition sync between sheet, modal, player markers, timed sources and und
   ).rejects.toThrow(/только свои/)
   expect(commands).toHaveLength(8)
 })
+
+test("compact players receive their invite and can copy it using an iframe fallback", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  const gm = await scene.page(context, "gm", "GM")
+  const player = await scene.page(context, "player")
+  await expect(player.locator(".tracker.compact")).toBeVisible()
+  await startLssMock(gm, "gm", snapshot(first, 22))
+  await send(gm, "roster", { characters: roster.slice(0, 1) })
+  await gm.locator(".lss-connection summary").click()
+  await gm.getByRole("checkbox", { name: /Показывать код игрокам/ }).check()
+  await expect(player.getByText("ABC123", { exact: true })).toBeVisible()
+  await player.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new Error("denied")) },
+      configurable: true,
+    })
+    document.execCommand = () => true
+  })
+  await player.getByRole("button", { name: "Копировать код LSS" }).click()
+  await expect(player.locator(".lss-code [role=status]")).toHaveText("Скопировано")
+})
+
+test("compact players bind their assigned sheet and apply LSS health changes to another player's character", async ({
+  context,
+}) => {
+  let latest = { ...snapshot(first, 22), actions: ["health.damage", "health.heal"] }
+  const commands: string[] = []
+  const headers = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers": "authorization,content-type,accept",
+    "access-control-allow-methods": "GET,POST,OPTIONS",
+  }
+  await context.route("https://api.longstoryshort.app/**", async route => {
+    const req = route.request()
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers })
+    if (req.method() === "GET" && req.url().endsWith(first))
+      return route.fulfill({ headers, json: latest })
+    if (req.method() === "POST" && req.url().endsWith(first + "/commands")) {
+      const { requestId, action } = req.postDataJSON()
+      commands.push(action.type)
+      latest = {
+        ...snapshot(
+          first,
+          action.type === "health.damage" ? 20 : 23,
+          commands.length + 1,
+        ),
+        actions: ["health.damage", "health.heal"],
+      }
+      latest.snapshot.hp.temp = 0
+      return route.fulfill({
+        headers,
+        status: 201,
+        json: {
+          requestId,
+          characterId: first,
+          phase: "saved",
+          serverVersion: latest.serverVersion,
+        },
+      })
+    }
+    return route.fulfill({ status: 404, headers })
+  })
+  const scene = new SharedScene()
+  scene.items = [{ ...token, createdUserId: "player", id: "own-token" }]
+  const gm = await scene.page(context, "gm", "GM")
+  const player = await scene.page(context, "player")
+  const other = await scene.page(context, "other")
+  await startLssMock(gm, "gm", latest)
+  await send(gm, "roster", { characters: roster.slice(0, 1) })
+  await gm.locator(".lss-connection summary").click()
+  await gm.getByRole("button", { name: "Добавить всех в REcombat" }).click()
+  await expect.poll(() => participant(player, first)).toMatchObject({ hp: 22 })
+  await gm.getByLabel("Владелец персонажа").selectOption("player")
+  await player.evaluate(
+    () => ((window as MockWindow).__obrMock.selection = ["own-token"]),
+  )
+  await expect(
+    other.getByRole("button", { name: "Привязать лист к выбранному токену" }),
+  ).toHaveCount(0)
+  await player.getByRole("button", { name: "Привязать лист к выбранному токену" }).click()
+  await expect
+    .poll(() => participant(gm, first))
+    .toMatchObject({ tokenId: "own-token", assignedOwnerId: "player" })
+  await other.getByLabel("Количество ХП").fill("6")
+  await other.getByRole("button", { name: "Урон", exact: true }).click()
+  await expect.poll(() => participant(gm, first)).toMatchObject({ hp: 20, tempHp: 0 })
+  await other.getByLabel("Количество ХП").fill("3")
+  await other.getByRole("button", { name: "Лечение", exact: true }).click()
+  await expect.poll(() => participant(player, first)).toMatchObject({ hp: 23 })
+  expect(commands).toEqual(["health.damage", "health.heal"])
+  expect(scene.errors).toEqual([])
+})

@@ -244,7 +244,7 @@ test("GM compact view, owner exception, local notes and masked token overlays st
     return Promise.all(
       [
         store.addManual("Пират"),
-        store.dispatch({ kind: "hp", id: "token:hero", delta: -5 }),
+        store.dispatch({ kind: "patch", id: "token:hero", patch: { hp: 25 } }),
         store.startCombat(),
       ].map(action =>
         action.then(
@@ -339,5 +339,38 @@ test("compact editor, group selection, stable turns and return to shared registe
   await gm.getByRole("button", { name: "Игроки и режим боя" }).click()
   await gm.getByRole("button", { name: "Вернуться к общему регистру" }).click()
   await expect(gm.locator(".combatant")).toHaveCount(2)
+  expect(scene.errors).toEqual([])
+})
+
+test("compact players can damage and heal checked foreign characters without seeing hidden stats", async ({
+  context,
+}) => {
+  const scene = new SharedScene()
+  scene.items = [token("first", "First", "gm", 19), token("second", "Second", "gm", 17)]
+  const gm = await scene.page(context, "gm", "GM")
+  const player = await scene.page(context, "player")
+  await gm.evaluate(
+    () => ((window as MockWindow).__obrMock.selection = ["first", "second"]),
+  )
+  await gm.locator(".add-buttons button").first().click()
+  await expect(player.locator(".compact-check")).toHaveCount(2)
+  await gm.getByRole("button", { name: "Скрыть ХП и КЗ · First" }).click()
+  await row(gm, "First").click()
+  await gm.getByLabel("Владелец персонажа").selectOption("player")
+  await expect(row(player, "First")).toContainText("30/40")
+  await gm.getByLabel("Владелец персонажа").selectOption("")
+  await expect(row(player, "First")).not.toContainText("30/40")
+  await player.locator(".compact-check").nth(0).check()
+  await player.locator(".compact-check").nth(1).check()
+  await player.getByLabel("Урон", { exact: true }).fill("8")
+  await player.locator(".damage-panel button").first().click()
+  await expect(row(gm, "First")).toContainText("27/40")
+  await expect(row(gm, "Second")).toContainText("27/40")
+  await player.getByLabel("Урон", { exact: true }).fill("2")
+  await player.getByRole("button", { name: /Лечить выбранных/ }).click()
+  await expect(row(gm, "First")).toContainText("29/40")
+  await expect(row(gm, "Second")).toContainText("29/40")
+  await expect(player.locator(".row-visibility,.hide-switch,.edit-choice")).toHaveCount(0)
+  await expect(row(player, "First")).not.toContainText("29/40")
   expect(scene.errors).toEqual([])
 })

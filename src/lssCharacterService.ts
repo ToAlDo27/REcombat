@@ -22,6 +22,7 @@ import {
 import { LssContinuity } from "./lssContinuity"
 import { createLssAutomation, LSS_AUTOMATION_CHANGED } from "./lssAutomation"
 import type { CombatStore } from "./store"
+import { startOwnBindingServer } from "./lssOwnBinding"
 
 type LeaderLock = (
   name: string,
@@ -484,6 +485,9 @@ export function startLssCharacterService(
   }
   const unsubscribe = store.subscribe(check)
   const unbroadcast = OBR.broadcast.onMessage(LSS_LOCAL_CONTROL, receive)
+  const stopOwnBinding = startOwnBindingServer(store, (token, character) =>
+    approved(token, character),
+  )
   const commands = startLssCommandServer({
     store,
     known: id => cached.has(id),
@@ -536,6 +540,7 @@ export function startLssCharacterService(
     unsubscribe()
     unbroadcast()
     commands.stop()
+    stopOwnBinding()
     window.removeEventListener("storage", check)
     window.removeEventListener(LSS_AUTOMATION_CHANGED, check)
     window.removeEventListener(LSS_BINDING_CHANGED, check)

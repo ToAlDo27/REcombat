@@ -56,7 +56,8 @@ export function canEdit(
     !!actor &&
     (actor.role === "GM" ||
       (!settings.gmMode &&
-        (settings.playerEdit === "all" || combatant.ownerId === actor.id)))
+        (settings.playerEdit === "all" ||
+          (combatant.assignedOwnerId ?? combatant.ownerId) === actor.id)))
   )
 }
 
@@ -672,6 +673,9 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
             profiles.set(c.tokenId, {
               ...previous,
               ...(c.statsHidden !== undefined ? { statsHidden: c.statsHidden } : {}),
+              ...(c.assignedOwnerId !== undefined
+                ? { assignedOwnerId: c.assignedOwnerId }
+                : {}),
               lss: null,
             })
           beforeBinding.delete(c.tokenId)
@@ -683,6 +687,8 @@ export function reduceOperations(values: Iterable<unknown>): CombatState {
         // Linking a sheet must not disclose a previously hidden token or character.
         if (target.statsHidden !== undefined)
           c.statsHidden = c.statsHidden || target.statsHidden
+        if (target.assignedOwnerId && !c.assignedOwnerId)
+          c.assignedOwnerId = target.assignedOwnerId
         if (
           sheetId(target) === sheetId(c) &&
           (target.lss?.snapshotVersion ?? -1) > (c.lss?.snapshotVersion ?? -1)

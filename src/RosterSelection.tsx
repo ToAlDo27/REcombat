@@ -9,7 +9,7 @@ export function RosterSelection({
   total: number
   ids: string[]
   selectAll: (checked: boolean) => void
-  remove: () => void
+  remove?: () => void
 }) {
   const [confirming, setConfirming] = useState(false)
   const selected = ids.length
@@ -35,15 +35,17 @@ export function RosterSelection({
           </span>
         )}
       </label>
-      <button
-        type="button"
-        disabled={!selected}
-        aria-expanded={confirming}
-        onClick={() => setConfirming(!confirming)}
-      >
-        Убрать из боя
-      </button>
-      {confirming && (
+      {remove && (
+        <button
+          type="button"
+          disabled={!selected}
+          aria-expanded={confirming}
+          onClick={() => setConfirming(!confirming)}
+        >
+          Убрать из боя
+        </button>
+      )}
+      {confirming && remove && (
         <div className="confirm">
           <span>Убрать из боя ({selected})? Токены на карте и листы LSS сохранятся.</span>
           <button

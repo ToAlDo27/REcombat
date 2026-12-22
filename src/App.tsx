@@ -2,7 +2,13 @@ import { CompactRoster, StatsVisibility } from "./CompactRoster"
 import { SymbolIcon } from "./TokenVisuals"
 import { HealthBar } from "./HealthBar"
 import { RoomMode } from "./RoomMode"
-import { isCriticalHp, isOwnCharacter, spectator, statsHidden } from "./visibility"
+import {
+  canChangeHealth,
+  isCriticalHp,
+  isOwnCharacter,
+  spectator,
+  statsHidden,
+} from "./visibility"
 import { DamageForm } from "./DamageForm"
 import { RosterSelection } from "./RosterSelection"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
@@ -740,7 +746,10 @@ function Combat() {
   const selectable = roster.filter(
     c => canEdit(c, snapshot.actor, snapshot.settings) && !statsHidden(snapshot, c),
   )
-  const selected = selectable.filter(c => marks.includes(c.id))
+  const healthSelectable = compact
+    ? roster.filter(c => canChangeHealth(snapshot, c))
+    : selectable
+  const selected = healthSelectable.filter(c => marks.includes(c.id))
   const sheetNames = new Map<string, number>()
   for (const c of roster) {
     if (sheetId(c) && !statsHidden(snapshot, c))
@@ -810,12 +819,16 @@ function Combat() {
       editToken={configureToken}
     />
   )
-  const selection = selectable.length > 0 && (
+  const selection = healthSelectable.length > 0 && (
     <RosterSelection
-      total={selectable.length}
+      total={healthSelectable.length}
       ids={marked}
-      selectAll={checked => setMarks(checked ? selectable.map(c => c.id) : [])}
-      remove={() => perform(store.dispatch({ kind: "removeMany", ids: marked }))}
+      selectAll={checked => setMarks(checked ? healthSelectable.map(c => c.id) : [])}
+      remove={
+        viewing
+          ? undefined
+          : () => perform(store.dispatch({ kind: "removeMany", ids: marked }))
+      }
     />
   )
   const rollAll = (
@@ -835,11 +848,12 @@ function Combat() {
       )}
     </button>
   )
-  const damage = !viewing && roster.length > 0 && (
+  const damage = roster.length > 0 && (
     <DamageForm
       markedCount={marked.length}
       blocked={selected.some(c => c.lss?.paused || c.lss?.unavailable?.includes("hp"))}
-      onApply={async (amount, fromMap) => {
+      allowHealing={compact}
+      onApply={async (amount, fromMap, healing) => {
         const ids = fromMap
           ? ((await OBR.player.getSelection()) ?? []).map(tokenId => {
               const c = roster.find(row => row.tokenId === tokenId)
@@ -851,7 +865,25 @@ function Combat() {
           throw new Error(
             fromMap ? "Выделите токены на карте Owlbear." : "Отметьте цели в списке.",
           )
-        await store.dispatch({ kind: "damage", ids, amount })
+        if (healing) {
+          const targets = ids.map(id => roster.find(c => c.id === id))
+          if (
+            targets.some(
+              c =>
+                !c ||
+                !canChangeHealth(snapshot, c) ||
+                c.lss?.paused ||
+                c.lss?.unavailable?.includes("hp"),
+            )
+          )
+            throw new Error("Проверьте доступность ХП выбранных участников.")
+          const results = await Promise.allSettled(
+            ids.map(id => store.dispatch({ kind: "hp", id, delta: amount })),
+          )
+          const count = results.filter(result => result.status === "fulfilled").length
+          if (count !== ids.length)
+            throw new Error(`Лечение применено к ${count} из ${ids.length} участников.`)
+        } else await store.dispatch({ kind: "damage", ids, amount })
         return ids.length
       }}
     />
@@ -911,7 +943,7 @@ function Combat() {
           {viewing ? (
             <div className="viewing">
               <SymbolIcon name="lock" />
-              Боевыми действиями управляет мастер
+              Ходами управляет мастер
             </div>
           ) : (
             <div className="turn-controls">
@@ -1022,6 +1054,7 @@ function Combat() {
               </section>
             )}
             {compact && audio}
+            {compact && viewing && <LssConnectionPanel snapshot={snapshot} />}
             {!viewing && (
               <>
                 {compact && utilities}

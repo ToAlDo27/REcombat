@@ -192,6 +192,35 @@ function TokenDetails({ snapshot, view }: { snapshot: Snapshot; view: TokenView 
           <button onClick={() => setRemove(false)}>Отмена</button>
         </div>
       )}
+      <label className="owner-select">
+        Владелец токена
+        <select
+          aria-label="Владелец токена"
+          disabled={busy}
+          value={profile.assignedOwnerId ?? ""}
+          onChange={event => {
+            const assignedOwnerId = event.currentTarget.value || null
+            void perform(() => store.saveTokenProfile(item.id, { assignedOwnerId }))
+          }}
+        >
+          <option value="">По умолчанию</option>
+          {snapshot.party
+            .filter(player => player.role === "PLAYER")
+            .filter(
+              (player, index, list) =>
+                list.findIndex(other => other.id === player.id) === index,
+            )
+            .map(player => (
+              <option key={player.id} value={player.id}>
+                {player.name}
+              </option>
+            ))}
+          {profile.assignedOwnerId &&
+            !snapshot.party.some(player => player.id === profile.assignedOwnerId) && (
+              <option value={profile.assignedOwnerId}>Игрок не в сети</option>
+            )}
+        </select>
+      </label>
       <TokenEditor
         key={snapshot.sceneKey + item.id}
         inline
